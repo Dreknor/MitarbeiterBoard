@@ -358,6 +358,17 @@ Messer"],
         $this->assertSame(3, substr_count($html, '&nbsp;<span class="ab-luecke"'), 'ein Antwortfeld je Nummer');
     }
 
+    public function test_suchsel_bleibt_als_ein_block_auch_in_einer_aufgabe(): void
+    {
+        $gitter = array_fill(0, 10, str_split('XCASTLENOR'));
+        $html = app(AbSatzService::class)->html($this->blatt([], [
+            ['typ' => 'aufgabe', 'nummer' => '2', 'inhalt' => [['typ' => 'text', 'text' => 'Find the words.']], 'kinder' => [['typ' => 'tabelle', 'zeilen' => $gitter]]],
+        ]), AbProfil::normalisieren(['groesse' => 28]), 'pdf');
+        $this->assertStringContainsString('<table class="ab-block"><tr><td>', $html, 'eine Tabellenzeile teilt DomPDF nie');
+        $this->assertStringContainsString('ab-gitter', $html);
+        $this->assertStringContainsString('tbody tr:last-child { page-break-before: avoid; }', $html);
+    }
+
     public function test_mathe_mit_bruch_periode_und_hochzahl(): void
     {
         $l = AbProfil::layout(AbProfil::normalisieren(['groesse' => 28]));

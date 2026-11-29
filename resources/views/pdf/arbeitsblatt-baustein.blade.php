@@ -217,12 +217,18 @@
                     && trim((string) ($z[1] ?? '')) !== '' && ! preg_match('/^\s*(\d+|[a-zA-Z])[.)]?\s/u', (string) $z[1]));
         @endphp
         @if($zuordnen)
+            @php
+                $zeilenHoehe = fn ($n) => ($n * 1.3 + ceil($n / 4) * 1.5) * $l['zeilenhoehe_pt'];
+                // ganze Zuordnung auf einer Seite, wenn sie passt – sonst wenigstens rechte Liste + Antworten
+                $zuordnenGanz = $avoid && $zeilenHoehe(count($zeilenT)) + count($zeilenT) * 1.3 * $l['zeilenhoehe_pt'] <= $l['nutzhoehe_pt'] * 0.85;
+            @endphp
+            @if($zuordnenGanz)<table class="ab-block"><tr><td>@endif
             <div class="ab-baustein ab-zuordnen">
                 @foreach($zeilenT as $z)<p class="ab-zuordnen-links">{!! $txt($z[0]) !!}</p>@endforeach
                 {{-- rechte Liste und Antworten als ein Block: eine Tabellenzeile teilt DomPDF nie (verschachteltes
                      „nicht teilen“ wirkt dort nicht) – nur, solange der Block sicher auf eine Seite passt --}}
-                @php $zuordnenBlock = $avoid && (count($zeilenT) * 1.3 + ceil(count($zeilenT) / 4) * 1.5) * $l['zeilenhoehe_pt'] <= $l['nutzhoehe_pt'] * 0.7; @endphp
-                @if($zuordnenBlock)<table class="ab-zuordnen-block"><tr><td>@endif
+                @php $zuordnenBlock = ! $zuordnenGanz && $avoid && $zeilenHoehe(count($zeilenT)) <= $l['nutzhoehe_pt'] * 0.7; @endphp
+                @if($zuordnenBlock)<table class="ab-block"><tr><td>@endif
                 <div class="ab-zuordnen-rechts">
                     @foreach($zeilenT as $zi => $z)<p><b>{{ chr(97 + $zi) }})</b> {!! $txt($z[1]) !!}</p>@endforeach
                 </div>
@@ -235,6 +241,7 @@
                 </tr></table>
                 @if($zuordnenBlock)</td></tr></table>@endif
             </div>
+            @if($zuordnenGanz)</td></tr></table>@endif
             @break
         @endif
         @if($stapeln)
@@ -283,10 +290,17 @@
         @php
             // Buchstabengitter (Suchsel, Kreuzworträtsel) nie teilen, solange es auf eine Seite passt; sonst nur kurze Tabellen
             $gitterT = $zeilenT && collect($zeilenT)->flatten()->every(fn ($z) => mb_strlen(trim((string) $z)) <= 2);
-            $ganzT = empty($tief) && empty($imPaar) && $avoid && $hoehe([$b]) <= $l['nutzhoehe_pt'] * ($gitterT ? 0.8 : 0.45);
+            $ganzT = empty($tief) && empty($imPaar) && $avoid && $hoehe([$b]) <= $l['nutzhoehe_pt'] * 0.45;
+            // ein Gitter als eine Tabellenzeile – auch in einer Aufgabe, wo „nicht teilen“ nicht wirkt
+            // Höhe eines Gitters: eine Zeile je Reihe (die allgemeine Tabellenschätzung rechnet mit Text und ist viel zu hoch)
+            // Gitter: quadratische Felder (Kantenlänge ≈ 1,7 × Schrift) statt Textzeilenhöhe – so passt ein Suchsel auf die Seite
+            $feldT = round($l['groesse'] * 1.7);
+            $gitterBlock = $gitterT && $avoid && (count($zeilenT) + ($kopfT ? 1 : 0)) * ($feldT + 2) <= $l['nutzhoehe_pt'] * 0.85;
+            $ganzT = $ganzT && ! $gitterBlock;
         @endphp
+        @if($gitterBlock)<table class="ab-block"><tr><td>@endif
         @if($ganzT)<div class="ab-zusammen">@endif
-        <table class="ab-baustein ab-tabelle" style="font-size: {{ $schriftT }}pt">
+        <table class="ab-baustein ab-tabelle {{ $gitterT ? 'ab-gitter' : '' }}" style="font-size: {{ $gitterT ? $l['groesse'] : $schriftT }}pt; {{ $gitterT ? 'width: auto' : '' }}">
             @if($kopfT)
                 <thead><tr>@foreach($kopfT as $s => $zelle)<th{!! $breiteT($s) !!}>{!! $txt($zelle) !!}</th>@endforeach</tr></thead>
             @endif
@@ -299,6 +313,7 @@
             </tbody>
         </table>
         @if($ganzT)</div>@endif
+        @if($gitterBlock)</td></tr></table>@endif
         @break
 
     @case('kasten')

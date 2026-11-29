@@ -291,23 +291,31 @@
             height: {{ round($l['zeilenhoehe_pt'] * 1.2) }}pt; text-align: left; vertical-align: middle;
         }
         table.ab-tabelle th { font-weight: bold; }
+        table.ab-gitter td, table.ab-gitter th { width: {{ round($l['groesse'] * 1.7) }}pt; height: {{ round($l['groesse'] * 1.7) }}pt; padding: 0; text-align: center; vertical-align: middle; line-height: 1; }
         table.ab-tabelle thead { display: table-header-group; }
         /* DomPDF: passt die erste Zeile nicht mehr auf die Seite, bliebe der Kopf allein zurück und würde danach nie
            wiederholt – so wandern Kopf (und Überschrift davor) mit der ersten Zeile auf die nächste Seite */
         table.ab-tabelle tbody tr:first-child { page-break-before: avoid; }
         table.ab-tabelle thead tr { page-break-after: avoid; }
+        /* … und mindestens zwei Zeilen: Kopf + „Bild 1“ allein am Seitenende hilft niemandem */
+        table.ab-tabelle tbody tr:first-child + tr { page-break-before: avoid; }
+        /* … und die letzte Zeile nie allein auf der neuen Seite („bat“) */
+        table.ab-tabelle tbody tr:last-child { page-break-before: avoid; }
         .ab-stapel { border: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_linie'] }}; padding: {{ round($l['groesse'] * 0.3) }}pt {{ round($l['groesse'] * 0.5) }}pt; margin-bottom: {{ round($l['groesse'] * 0.4) }}pt; }
         /* Mathe: echter Bruch, Periodenstrich, Hochzahl */
         .ab-bruch { display: inline-block; vertical-align: text-bottom; text-align: center; font-size: 85%; line-height: 1.1; margin: 0 {{ round($l['groesse'] * 0.08, 1) }}pt; }
         .ab-bruch-z { display: block; border-bottom: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_text'] }}; padding: 0 {{ round($l['groesse'] * 0.1, 1) }}pt; }
         .ab-bruch-n { display: block; padding: 0 {{ round($l['groesse'] * 0.1, 1) }}pt; }
-        .ab-periode { text-decoration: overline; }
+        /* Strich direkt über genau den Ziffern der Periode (overline säße am oberen Rand der Zeilenhöhe) */
+        .ab-periode { border-top: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_text'] }}; }
         sup.ab-hoch { font-size: 70%; vertical-align: super; line-height: 0; }
         .ab-zuordnen-links { margin: 0 0 {{ round($l['groesse'] * 0.3) }}pt; }
         .ab-zuordnen-rechts { margin: {{ round($l['groesse'] * 0.6) }}pt 0; padding-left: {{ round($l['groesse'] * 0.5) }}pt; }
         .ab-zuordnen-rechts p { margin: {{ round($l['groesse'] * 0.15) }}pt 0; }
         table.ab-zuordnen-antwort { border-collapse: collapse; }
-        table.ab-zuordnen-block { border-collapse: collapse; width: 100%; } table.ab-zuordnen-block > tr > td, table.ab-zuordnen-block td { padding: 0; }
+        /* Einheit, die DomPDF nie teilen darf: eine einzige Tabellenzeile (wirkt auch verschachtelt, anders als page-break-inside) */
+        table.ab-block { border-collapse: collapse; width: 100%; }
+        table.ab-block > tbody > tr > td, table.ab-block > tr > td { padding: 0; border: 0; }
         table.ab-zuordnen-antwort td { padding: {{ round($l['groesse'] * 0.3) }}pt {{ round($l['groesse'] * 0.6) }}pt {{ round($l['groesse'] * 0.3) }}pt 0; }
         .ab-stapel-legende { margin-bottom: {{ round($l['groesse'] * 0.5) }}pt; font-weight: bold; }
         .ab-stapel-feld { margin: {{ round($l['groesse'] * 0.15) }}pt 0; }
@@ -386,7 +394,9 @@
 
     @forelse($einheiten as $einheit)
         @if(count($einheit) > 1)
-            <div class="ab-zusammen">
+            {{-- nur Überschriften/Anweisungen (der folgende Block war zu groß): sie bleiben trotzdem bei dessen Anfang --}}
+            {{-- nicht am Blattanfang: passt die Kette nicht auf eine Seite, setzt DomPDF davor um → leere erste Seite --}}
+            <div class="ab-zusammen {{ ! $loop->first && collect($einheit)->every(fn ($e) => in_array($e['typ'], ['ueberschrift', 'anweisung'], true)) ? 'ab-kopf-bindet' : '' }}">
                 @foreach($einheit as $b)@include('pdf.arbeitsblatt-baustein', ['b' => $b, 'imPaar' => true])@endforeach
             </div>
         @else
