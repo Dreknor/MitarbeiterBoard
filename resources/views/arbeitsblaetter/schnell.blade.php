@@ -36,6 +36,8 @@
                     <template x-for="e in pruefliste" :key="e.id">
                         <div class="ab-pruef-bild" :class="e.weg && 'is-weg'">
                             <div class="ab-pruef-kopf"><strong x-text="'Bild ' + e.nr"></strong><span x-text="e.beschreibung"></span></div>
+                            <p class="ab-pruef-warnung" x-show="e.zaehlen"><i class="fas fa-exclamation-triangle"></i> Zählbild: Sind wirklich alle Objekte im Ausschnitt? Sonst stimmt das Ergebnis nicht – „Größer schneiden“.</p>
+                            <p class="ab-pruef-warnung" x-show="e.kopf"><i class="fas fa-exclamation-triangle"></i> Der Ausschnitt reicht bis an den Seitenkopf – stecken Titel oder Anweisung mit im Bild? Dann im erweiterten Modus zuschneiden.</p>
                             <div class="ab-pruef-paar">
                                 <img :src="e.url" :alt="'Ausschnitt Bild ' + e.nr">
                                 <img :src="e.seite" alt="Lage auf der Originalseite" x-show="e.seite">

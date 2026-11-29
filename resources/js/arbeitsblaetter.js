@@ -620,7 +620,8 @@ function registerComponents(Alpine) {
                 }
                 this.schritt = 'bilder';
                 await this.bilderAusschneiden();
-                if (this.pruefAn && this.alleBilder().length) {
+                // Zählbilder werden immer gezeigt – ein abgeschnittener Ausschnitt verfälscht das Ergebnis der Aufgabe
+                if ((this.pruefAn || this.pruefWarnungen().some((w) => w.zaehlen)) && this.alleBilder().length) {
                     this.schritt = 'pruefen';
                     await this.bilderPruefen();
                 }
@@ -699,11 +700,39 @@ function registerComponents(Alpine) {
             return c.toDataURL('image/png');
         },
 
+        /**
+         * Gezielte Hinweise je Abbildung: Zählbild (alle Objekte drin?) und Ausschnitt bis an den Seitenkopf
+         * (steckt der Originaltitel/die Anweisung mit im Bild?). Kontext = Text der Aufgabe bzw. des Bausteins davor.
+         */
+        pruefWarnungen() {
+            const text = (b) => [b.text, ...(b.inhalt || []).map((s) => s.text || '')].join(' ');
+            const liste = [];
+            let davor = '';
+            this.blatt.struktur.bausteine.forEach((b) => {
+                const kontext = text(b);
+                [b, ...(b.kinder || [])].forEach((x) => {
+                    if (x.typ !== 'bild' || !x.media_id) return;
+                    const umfeld = `${x === b ? davor : kontext} ${x.beschreibung || ''}`;
+                    const box = x.quelle?.box || [0, 0, 1, 1];
+                    liste.push({
+                        id: x.id,
+                        zaehlen: /zähl|wie\s*viele|anzahl|strichliste|count|how\s*many|tally/i.test(umfeld),
+                        kopf: box[1] < 0.12 && box[3] - box[1] > 0.3,
+                    });
+                });
+                // Kontext für folgende Bilder: Text/Anweisung davor (eine Bildreihe erbt ihn), nie eine Aufgabe mit eigenen Teilen
+                davor = b.typ === 'bild' ? davor : ((b.kinder || []).length ? '' : kontext);
+            });
+            return liste;
+        },
+
         async bilderPruefen() {
             seiten = seiten || await originaleLaden(this.blatt.originale);
+            const warnungen = Object.fromEntries(this.pruefWarnungen().map((w) => [w.id, w]));
             this.pruefliste = this.alleBilder().map((b, i) => ({
                 id: b.id, nr: i + 1, beschreibung: b.beschreibung || '', url: this.blatt.abbildungen?.[b.media_id] || '',
                 seite: this.seitenVorschau(b), weg: false, laedt: false,
+                zaehlen: warnungen[b.id]?.zaehlen || false, kopf: warnungen[b.id]?.kopf || false,
             }));
             await new Promise((ok) => { weiter = ok; });
         },

@@ -223,6 +223,7 @@
 .ab-wrapper .ab-pruef-raster { @apply grid gap-3 sm:grid-cols-2; }
 .ab-wrapper .ab-pruef-bild { @apply flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3; }
 .ab-wrapper .ab-pruef-bild.is-weg { @apply opacity-50; }
+.ab-wrapper .ab-pruef-warnung { @apply m-0 rounded-lg bg-amber-50 px-2 py-1 text-sm text-amber-900; }
 .ab-wrapper .ab-pruef-bild.is-weg .ab-pruef-paar { @apply line-through; }
 .ab-wrapper .ab-pruef-kopf { @apply flex gap-2 text-sm min-w-0; }
 .ab-wrapper .ab-pruef-kopf span { @apply truncate text-slate-500; }
