@@ -170,6 +170,10 @@ class AbSatzService
                 if (! empty($b['kinder'])) {
                     $b['kinder'] = $ohneBilder($b['kinder']);
                 }
+                // Tabellenköpfe zählen nicht: Ankreuz-Blöcke und Spaltenpaare setzen sie bewusst verkürzt oder gar nicht
+                if (($b['typ'] ?? '') === 'tabelle' && ! empty($b['kopfzeile']) && count($b['zeilen'] ?? []) > 1) {
+                    $b['zeilen'] = array_slice($b['zeilen'], 1);
+                }
 
                 return $b;
             }, $liste));

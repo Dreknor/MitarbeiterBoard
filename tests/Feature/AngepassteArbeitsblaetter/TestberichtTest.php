@@ -359,7 +359,7 @@ Messer"],
         ]), AbProfil::normalisieren(['groesse' => 28]), 'pdf');
         $this->assertSame(2, substr_count($html, '<table class="ab-block"><tr><td>'), 'Aussage und Kästchen nie getrennt');
         $this->assertSame(2, substr_count($html, '<td class="ab-stapel-kreuz">T</td>'), 'jedes Kästchen trägt seine Beschriftung');
-        $this->assertStringContainsString('<div>Aussage</div>', $html, 'Spaltenkopf einmal darüber (Wortprüfung)');
+        $this->assertStringNotContainsString('<div>Aussage</div>', $html, 'kein einzelnes Spaltenwort über den Blöcken');
     }
 
     public function test_zuordnen_wird_zwei_listen_mit_antwortfeldern(): void

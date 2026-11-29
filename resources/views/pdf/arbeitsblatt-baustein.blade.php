@@ -264,10 +264,6 @@
             <div class="ab-baustein ab-stapel-liste">
                 @php
                     $legende = $kreuzLegende->merge(collect($kopfT ?? [])->filter(fn ($k) => str_contains((string) $k, '→')))->values();
-                    // Ankreuz-Blöcke: die Köpfe der Textspalten („Aussage“) einmal darüber – in den Blöcken stehen sie nicht
-                    if ($kreuzBloecke) {
-                        $legende = collect($kopfT ?? [])->filter(fn ($k, $s) => ! ($leerT[$s] ?? false) && trim((string) $k) !== '')->values()->merge($legende);
-                    }
                 @endphp
                 @if($legende->isNotEmpty())
                     {{-- gekürzte Köpfe einmal vollständig, damit nichts verloren geht --}}
