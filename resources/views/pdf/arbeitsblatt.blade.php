@@ -28,7 +28,8 @@
         $anteil = $box ? max(0.15, $box[2] - $box[0]) : 0.45;
         $breite = max(40, $anteil * 100 * $l['bildfaktor']);
         if ($seitenverhaeltnis = $aspekt($b)) {
-            $breite = min($breite, 70 * $l['nutzhoehe_pt'] / max(0.01, $l['nutzbreite_pt'] * $seitenverhaeltnis));
+            // höchstens 58 % der Seitenhöhe: daneben passen Überschrift und Aufgabe noch auf dieselbe Seite
+            $breite = min($breite, 58 * $l['nutzhoehe_pt'] / max(0.01, $l['nutzbreite_pt'] * $seitenverhaeltnis));
         }
         return (int) round(max(25, min(100, $breite)));
     };
@@ -247,7 +248,9 @@
         /* Überschrift, Anweisung, Einleitung („… :“) und Aufgabenkopf nie allein am Seitenende */
         h1, .ab-anweisung, .ab-einleitung, .ab-kopf-bindet, .ab-kasten-titel { page-break-after: avoid; }
         /* Blatttitel: nie zeilenweise teilen und keine „nicht trennen“-Kette anstoßen (DomPDF teilte ihn sonst) */
-        h1.ab-titel { page-break-after: auto; page-break-inside: avoid; }
+        /* Blatttitel (meist aus dem Dateinamen) in Textgröße fett – spart im Großdruck Platz für den Anfang der Aufgaben */
+        .ab-anweisung-lang { page-break-after: auto; }
+        h1.ab-titel { page-break-after: auto; page-break-inside: avoid; font-size: {{ $l['groesse'] }}pt; }
         p, .ab-kopf-ohne, td { orphans: 2; widows: 2; }
         .ab-null { font-family: '{{ \App\Services\Arbeitsblaetter\AbSatzService::familie('liberation') }}', 'DejaVu Sans', sans-serif; }
         .ab-term { }

@@ -69,7 +69,8 @@
         @break
 
     @case('anweisung')
-        <p class="ab-baustein ab-anweisung">{!! $txt($b['text']) !!}</p>
+        {{-- lange, allgemeine Anweisungen („Achte auf Rechenwege …“) binden nicht an den nächsten Block (sonst rutschen sie mit) --}}
+        <p class="ab-baustein ab-anweisung {{ mb_strlen((string) $b['text']) > 120 ? 'ab-anweisung-lang' : '' }}">{!! $txt($b['text']) !!}</p>
         @break
 
     @case('text')
