@@ -246,6 +246,8 @@
         p.ab-kopf-zeile { margin: {{ round($l['groesse'] * 0.35) }}pt 0 0 0; }
         /* Überschrift, Anweisung, Einleitung („… :“) und Aufgabenkopf nie allein am Seitenende */
         h1, .ab-anweisung, .ab-einleitung, .ab-kopf-bindet, .ab-kasten-titel { page-break-after: avoid; }
+        /* Blatttitel: nie zeilenweise teilen und keine „nicht trennen“-Kette anstoßen (DomPDF teilte ihn sonst) */
+        h1.ab-titel { page-break-after: auto; page-break-inside: avoid; }
         p, .ab-kopf-ohne, td { orphans: 2; widows: 2; }
         .ab-null { font-family: '{{ \App\Services\Arbeitsblaetter\AbSatzService::familie('liberation') }}', 'DejaVu Sans', sans-serif; }
         .ab-term { }
@@ -294,7 +296,6 @@
         table.ab-gitter td, table.ab-gitter th { width: {{ round($l['groesse'] * 1.7) }}pt; height: {{ round($l['groesse'] * 1.7) }}pt; padding: 0; text-align: center; vertical-align: middle; line-height: 1; }
         table.ab-tabelle thead { display: table-header-group; }
         table.ab-tabelle.ab-kopf-einmal thead { display: table-row-group; }
-        table.ab-kopf-mehrfach tbody tr:first-child + tr { page-break-before: avoid; }
         /* DomPDF: passt die erste Zeile nicht mehr auf die Seite, bliebe der Kopf allein zurück und würde danach nie
            wiederholt – so wandern Kopf (und Überschrift davor) mit der ersten Zeile auf die nächste Seite */
         table.ab-tabelle tbody tr:first-child { page-break-before: avoid; }
@@ -341,12 +342,50 @@
         $titelDoppelt = \App\Services\Arbeitsblaetter\AbSatzService::titelDoppelt($titel, $struktur);
         // Überschrift/Anweisung bleibt bei dem, was direkt darauf folgt (Bild, Tabelle, Raster …)
         $einheiten = [];
-        $liste = $gruppieren(array_map(function ($b) use ($gruppieren) {
+        // Antworttabelle „Bild 1 | (leer)“ nach einem Bildraster: statt Hin- und Herblättern eine Schreiblinie direkt
+        // unter jedem Bild (Beschriftung „Bild n“) – die Tabelle entfällt
+        $bildTabelle = function (array $b) {
+            if ($b['typ'] !== 'tabelle') {
+                return false;
+            }
+            $zeilen = array_values($b['zeilen'] ?? []);
+            if (! empty($b['kopfzeile']) && count($zeilen) > 1) {
+                array_shift($zeilen);
+            }
+            return $zeilen && collect($zeilen)->every(fn ($z) => preg_match('/^\s*Bild\s*\d+\s*$/iu', (string) ($z[0] ?? ''))
+                && collect(array_slice(array_values($z), 1))->every(fn ($c) => trim((string) $c) === ''));
+        };
+        $bilderBeschriften = function (array $liste) use ($bildTabelle) {
+            $ergebnis = [];
+            foreach ($liste as $b) {
+                if ($bildTabelle($b)) {
+                    // Ziel: das letzte Bildraster davor – direkt, eine Ebene tiefer (in der Aufgabe) oder mit einem Text dazwischen
+                    for ($k = count($ergebnis) - 1; $k >= max(0, count($ergebnis) - 2); $k--) {
+                        if ($ergebnis[$k]['typ'] === 'bildgruppe') {
+                            $ergebnis[$k]['_linie'] = true;
+                            $ergebnis[$k]['_bildwort'] = true;
+                            continue 2;
+                        }
+                        $kinder = $ergebnis[$k]['kinder'] ?? [];
+                        foreach (array_reverse(array_keys($kinder)) as $ki) {
+                            if ($kinder[$ki]['typ'] === 'bildgruppe') {
+                                $ergebnis[$k]['kinder'][$ki]['_linie'] = true;
+                                $ergebnis[$k]['kinder'][$ki]['_bildwort'] = true;
+                                continue 3;
+                            }
+                        }
+                    }
+                }
+                $ergebnis[] = $b;
+            }
+            return $ergebnis;
+        };
+        $liste = $bilderBeschriften($gruppieren(array_map(function ($b) use ($gruppieren, $bilderBeschriften) {
             if (! empty($b['kinder'])) {
-                $b['kinder'] = $gruppieren($b['kinder']);
+                $b['kinder'] = $bilderBeschriften($gruppieren($b['kinder']));
             }
             return $b;
-        }, $struktur['bausteine']));
+        }, $struktur['bausteine'])));
         // Überschriften/Anweisungen (auch mehrere hintereinander) nie allein am Seitenende: sie bleiben beim
         // nächsten Baustein – auch bei einer Aufgabe, solange sie keine Tabellen/Kästen enthält (verschachteltes
         // „nicht teilen“ verliert in DomPDF Rahmen)
@@ -387,11 +426,23 @@
         }
     @endphp
     @if($titel !== '' && ! $titelDoppelt)
-        <h1>{{ $titel }}</h1>
+        <h1 class="ab-titel">{{ $titel }}</h1>
     @endif
 
+    @php
+        // geschätzte Füllhöhe der ersten Seite: ein Block, der dort nicht mehr passt, darf umbrechen, statt die
+        // erste Seite fast leer zu lassen (nur Titel und Name)
+        $ersteSeiteY = $titel !== '' && ! $titelDoppelt ? $l['ueberschrift_pt'] * 1.3 * 2 : 0;
+    @endphp
     @forelse($einheiten as $einheit)
-        @if(count($einheit) > 1)
+        @php
+            $hEinheit = $hoehe($einheit);
+            $loesen = $ersteSeiteY !== null && $ersteSeiteY < $l['nutzhoehe_pt'] * 0.5 && $ersteSeiteY + $hEinheit > $l['nutzhoehe_pt'] * 0.95;
+            $ersteSeiteY = $ersteSeiteY !== null && $ersteSeiteY + $hEinheit < $l['nutzhoehe_pt'] ? $ersteSeiteY + $hEinheit : null;
+        @endphp
+        @if(count($einheit) > 1 && $loesen)
+            @foreach($einheit as $b)@include('pdf.arbeitsblatt-baustein', ['b' => $b, 'imPaar' => true])@endforeach
+        @elseif(count($einheit) > 1)
             {{-- nur Überschriften/Anweisungen (der folgende Block war zu groß): sie bleiben trotzdem bei dessen Anfang --}}
             {{-- nicht am Blattanfang: passt die Kette nicht auf eine Seite, setzt DomPDF davor um → leere erste Seite --}}
             <div class="ab-zusammen {{ ! $loop->first && collect($einheit)->every(fn ($e) => in_array($e['typ'], ['ueberschrift', 'anweisung'], true)) ? 'ab-kopf-bindet' : '' }}">

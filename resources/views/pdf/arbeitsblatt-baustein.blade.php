@@ -185,6 +185,16 @@
                 $b['zeilen'] = array_merge([$kopfT], $zeilenT);
                 break;
             }
+            // vier gefüllte Spalten (I am | ich bin | I was | ich war) wären im Großdruck zu klein: je zwei Spalten in
+            // eine Zelle untereinander – der Vergleich bleibt nebeneinander, statt in Blöcke zu zerfallen
+            $volleSpalten = fn ($s) => collect($zeilenT)->every(fn ($z) => trim((string) ($z[$s] ?? '')) !== '');
+            if ($zeilenT && max(array_map('count', $zeilenT)) === 4 && $volleSpalten(0) && $volleSpalten(1) && $volleSpalten(2) && $volleSpalten(3)
+                && $tabellenSchrift($b) < $l['groesse'] * 0.85) {
+                $paar = fn ($z) => [trim($z[0] ?? '')."\n".trim($z[1] ?? ''), trim($z[2] ?? '')."\n".trim($z[3] ?? '')];
+                $zeilenT = array_map(fn ($z) => $paar(array_values($z)), $zeilenT);
+                $kopfT = $kopfT ? $paar($kopfT) : null;
+                $b['zeilen'] = $kopfT ? array_merge([$kopfT], $zeilenT) : $zeilenT;
+            }
             $spaltenT = max(array_map('count', $kopfT ? array_merge([$kopfT], $zeilenT) : ($zeilenT ?: [[]])) ?: [0]);
             $leerT = [];
             for ($s = 0; $s < $spaltenT; $s++) {
@@ -393,7 +403,7 @@
                     @foreach($reihe as $bild1)
                         @php $quelle = !empty($bild1['media_id']) ? $bild((int) $bild1['media_id']) : null; @endphp
                         <td>
-                            <span class="ab-bild-nr">{!! $txt((string) $bild1['_nr']) !!}</span>
+                            <span class="ab-bild-nr">{!! $txt((! empty($b['_bildwort']) ? 'Bild ' : '').$bild1['_nr']) !!}</span>
                             @if($quelle)
                                 <img src="{{ $quelle }}" alt="{{ $bild1['beschreibung'] ?? '' }}" style="width: {{ $bild1['_breite_pt'] }}pt">
                             @else

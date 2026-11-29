@@ -398,6 +398,20 @@ Messer"],
         $this->assertStringNotContainsString('ab-bruch', AbSatzService::textHtml('Klasse 5/6', $l), 'kein Bruch ohne Mathe');
     }
 
+    public function test_bild_antworttabelle_wird_linie_unter_jedem_bild_und_spaltenpaare_in_einer_zelle(): void
+    {
+        $bild = fn () => ['typ' => 'bild', 'media_id' => null, 'beschreibung' => 'x', 'quelle' => ['seite' => 1, 'box' => [0.1, 0.1, 0.2, 0.3]]];
+        $html = app(AbSatzService::class)->html($this->blatt([], [
+            ['typ' => 'aufgabe', 'nummer' => '1', 'inhalt' => [['typ' => 'text', 'text' => 'Benenne die Geräte.']], 'kinder' => [$bild(), $bild(), $bild()]],
+            ['typ' => 'tabelle', 'kopfzeile' => true, 'zeilen' => [['Bild', 'Gerät'], ['Bild 1', ''], ['Bild 2', ''], ['Bild 3', '']]],
+            ['typ' => 'tabelle', 'kopfzeile' => true, 'zeilen' => [['Simple present', 'Gegenwartsform', 'Simple past', 'Vergangenheitsform'], ['I am', 'ich bin', 'I was', 'ich war']]],
+        ]), AbProfil::normalisieren(['groesse' => 28]), 'pdf');
+        $this->assertStringNotContainsString('<td>Bild 1</td>', $html, 'keine getrennte Antworttabelle');
+        $this->assertSame(3, substr_count($html, '<div class="ab-bild-linie">'));
+        $this->assertStringContainsString('<span class="ab-bild-nr">Bild 2</span>', $html);
+        $this->assertMatchesRegularExpression('/<td>I am<br>\s*ich bin<\/td>/', $html, 'Paare nebeneinander, je zwei Spalten in einer Zelle');
+    }
+
     public function test_bildnummern_beginnen_mit_neuer_ueberschrift_neu(): void
     {
         $bild = fn () => ['typ' => 'bild', 'media_id' => null, 'beschreibung' => 'x', 'quelle' => ['seite' => 1, 'box' => [0.1, 0.1, 0.2, 0.3]]];
