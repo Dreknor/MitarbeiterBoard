@@ -200,7 +200,8 @@ class TestberichtTest extends TestCase
         $this->assertStringContainsString('<span class="ab-null">10</span>', AbSatzService::textHtml('10 €', $l), 'ganze Zahl in einem Span – DomPDF bricht an Span-Grenzen');
         $this->assertStringContainsString('<span class="ab-null">−0,1</span>', AbSatzService::textHtml('(−0,1)', $l));
         $this->assertStringContainsString('&#039;', AbSatzService::textHtml("It's 10", $l), 'Entities bleiben heil');
-        $this->assertStringContainsString('<span class="ab-term">7/25&nbsp;+&nbsp;2&nbsp;2/11</span>', AbSatzService::textHtml('Rechne 7/25 + 2 2/11 = x', $l));
+        $this->assertStringContainsString("2\u{00A0}<span class=\"ab-bruch\">", AbSatzService::textHtml('Rechne 7/25 + 2 2/11 = x', $l), 'gemischte Zahl bleibt zusammen');
+        $this->assertStringContainsString('<span class="ab-term">5&nbsp;·&nbsp;3</span>', AbSatzService::textHtml('Rechne 5 · 3 aus', $l));
         $this->assertStringNotContainsString('ab-null', AbSatzService::textHtml('10', AbProfil::layout(AbProfil::normalisieren(['schrift' => 'verdana']))));
 
         $blatt = $this->blatt(['titel' => '05 d2 offene geschlossene silben 1'], [
@@ -324,6 +325,59 @@ Messer"],
         $html = app(AbSatzService::class)->html($this->blatt([], [['typ' => 'tabelle', 'kopfzeile' => true, 'zeilen' => [['Wort', 'Übersetzung'], ['monster', ''], ['house', '']]]]), AbProfil::normalisieren([]), 'pdf');
         $this->assertStringContainsString('<thead>', $html);
         $this->assertMatchesRegularExpression('/<th style="width: 50%">/', $html, 'leere Antwortspalte bekommt Schreibplatz');
+    }
+
+    public function test_spaltenpaare_und_ankreuzspalten_mit_buchstaben(): void
+    {
+        $html = app(AbSatzService::class)->html($this->blatt([], [
+            // Vorgabe | Antwort | Vorgabe | Antwort → eine zweispaltige Tabelle, Teile untereinander
+            ['typ' => 'tabelle', 'kopfzeile' => true, 'zeilen' => [
+                ['Present', 'Past', 'Present', 'Past'], ['I go', 'I went', 'He is', ''], ['We need', '', '', ''],
+            ]],
+            // „A Betonung …“ ist eine Ankreuzspalte: Buchstabe im Kopf, voller Text als Legende
+            ['typ' => 'tabelle', 'kopfzeile' => true, 'zeilen' => [
+                ['Satz', 'A Betonung auf langer Handlung', 'B Zwei lange Handlungen'], ['1 My cat was sleeping.', '', ''],
+            ]],
+        ]), AbProfil::normalisieren(['groesse' => 28]), 'pdf');
+        $this->assertSame(1, substr_count($html, '<th>Present</th>'), 'Kopf nur einmal');
+        $this->assertStringContainsString('<td>He is</td>', $html);
+        $this->assertSame(4, substr_count($html, '<tr>') - 2, 'I go, We need, He is + Zeile der zweiten Tabelle; leere Teile fallen weg');
+        $this->assertStringNotContainsString('ab-stapel"', $html);
+        $this->assertMatchesRegularExpression('/<th style="width: [\d.]+%">A<\/th>/', $html);
+        $this->assertStringContainsString('<div>A Betonung auf langer Handlung</div>', $html);
+        $this->assertStringContainsString('tbody tr:first-child { page-break-before: avoid; }', $html, 'Kopf nie allein am Seitenende');
+    }
+
+    public function test_zuordnen_wird_zwei_listen_mit_antwortfeldern(): void
+    {
+        $html = app(AbSatzService::class)->html($this->blatt([], [
+            ['typ' => 'tabelle', 'zeilen' => [['1 One day they had', 'pasta every day.'], ['2 Rick ate', 'stormy weather.'], ['3 Anna‘s mum', 'read books.']]],
+        ]), AbProfil::normalisieren(['groesse' => 28]), 'pdf');
+        $this->assertStringNotContainsString('<td>1 One day they had</td>', $html, 'keine falschen Paare in einer Zeile');
+        $this->assertStringContainsString('<b>c)</b> read books.', $html);
+        $this->assertSame(3, substr_count($html, '&nbsp;<span class="ab-luecke"'), 'ein Antwortfeld je Nummer');
+    }
+
+    public function test_mathe_mit_bruch_periode_und_hochzahl(): void
+    {
+        $l = AbProfil::layout(AbProfil::normalisieren(['groesse' => 28]));
+        $html = AbSatzService::textHtml('1 4/7 · 0,3 (Periode 3) : (−3/2)^2 =', $l);
+        $this->assertStringContainsString('<span class="ab-bruch-z">4</span><span class="ab-bruch-n">7</span>', $html);
+        $this->assertStringContainsString(',<span class="ab-periode">3</span>', $html);
+        $this->assertStringContainsString('<sup class="ab-hoch">2</sup>', $html);
+        $this->assertStringNotContainsString('Periode', $html);
+        $this->assertStringNotContainsString('ab-bruch', AbSatzService::textHtml('Klasse 5/6', $l), 'kein Bruch ohne Mathe');
+    }
+
+    public function test_bildnummern_beginnen_mit_neuer_ueberschrift_neu(): void
+    {
+        $bild = fn () => ['typ' => 'bild', 'media_id' => null, 'beschreibung' => 'x', 'quelle' => ['seite' => 1, 'box' => [0.1, 0.1, 0.2, 0.3]]];
+        $html = app(AbSatzService::class)->html($this->blatt([], [
+            ['typ' => 'ueberschrift', 'text' => 'Teil 1'], $bild(), $bild(), $bild(),
+            ['typ' => 'ueberschrift', 'text' => 'Teil 2'], $bild(), $bild(),
+        ]), AbProfil::normalisieren([]), 'pdf');
+        $this->assertSame(2, substr_count($html, '<span class="ab-bild-nr">1</span>'));
+        $this->assertStringNotContainsString('<span class="ab-bild-nr">4</span>', $html);
     }
 
     public function test_leere_tabelle_zum_ausfuellen_ist_kein_pruefhinweis(): void

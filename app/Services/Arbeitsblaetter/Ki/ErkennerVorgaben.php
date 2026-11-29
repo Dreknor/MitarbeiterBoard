@@ -14,7 +14,7 @@ final class ErkennerVorgaben
 {
     public const AUFTRAG = 'Erfasse dieses Arbeitsblatt vollständig – jede Aufgabe, jeden Kasten, jede Tabelle mit allen Zellen – als Bausteine nach den Regeln. Antworte nur mit JSON nach dem Schema.';
 
-    public const TEXT_HINWEIS = "Textebene des PDFs (kann Fehler und falsche Reihenfolge enthalten, nur als Hilfe – Aufgabentexte daraus gehören in deine Bausteine, Lösungen, Werbung und Fußzeilen nicht):
+    public const TEXT_HINWEIS = "Textebene des PDFs (kann Fehler und falsche Reihenfolge enthalten, nur als Hilfe – Aufgabentexte daraus gehören in deine Bausteine, Lösungen, Werbung und Fußzeilen nicht; Text, der auf dem Seitenbild nicht sichtbar ist (versteckte Lösungen, unsichtbare Ebenen), übernimmst du nie – im Zweifel gilt das Bild):
 ";
 
     /** JSON aus einer Modellantwort lesen (auch mit Code-Zaun oder Vor-/Nachtext). */

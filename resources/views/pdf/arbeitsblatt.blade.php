@@ -33,6 +33,8 @@
         return (int) round(max(25, min(100, $breite)));
     };
     // Breite eines Zeichens (pt) – mit Buchstabenabstand und fetter Schrift, damit Umbruch-Schätzungen stimmen
+    // Rechenkästchen: mindestens 4 Reihen – mehrschrittige Rechnungen brauchen Platz (die Erkennung schätzt oft zu knapp)
+    $rasterReihen = fn (array $b) => max(4, (int) ($b['reihen'] ?? 2));
     $zeichenBreite = fn (float $groesse) => $groesse * (0.56 + $l['buchstabenabstand']) * ($l['fett'] ? 1.07 : 1);
     // Tabellen: Schrift so weit verkleinern (höchstens auf 55 % – lieber kleiner als abgeschnitten), dass das längste Wort jeder Spalte passt
     $tabellenSchrift = function (array $b) use ($l, $zeichenBreite) {
@@ -74,7 +76,15 @@
                 $text = mb_strtolower(($b['text'] ?? '').' '.\App\Support\AbStruktur::segmentText($b['inhalt'] ?? []));
                 $beschriften = $b['typ'] === 'kasten' || (bool) preg_match('/beschrift|benenn|schreib\w* (den |die )?(namen|wörter|begriffe)|label|write the (name|word)/u', $text);
             }
+            // neue Überschrift = neuer Blattteil: Bildnummern beginnen wieder bei 1 (passt zu „Bild 1 …“ in dessen Tabelle)
+            if ($b['typ'] === 'ueberschrift') {
+                $neuerTeil = true;
+            }
             $letzte = $ergebnis ? count($ergebnis) - 1 : null;
+            if ($b['typ'] === 'bild' && ! empty($neuerTeil) && ! ($letzte !== null && in_array($ergebnis[$letzte]['typ'], ['bild', 'bildgruppe'], true))) {
+                $b['_neu_zaehlen'] = true;
+                $neuerTeil = false;
+            }
             if ($b['typ'] === 'bild' && $letzte !== null && in_array($ergebnis[$letzte]['typ'], ['bild', 'bildgruppe'], true)) {
                 if ($ergebnis[$letzte]['typ'] === 'bild') {
                     $ergebnis[$letzte] = ['typ' => 'bildgruppe', 'bilder' => [$ergebnis[$letzte]], '_linie' => $beschriften];
@@ -102,6 +112,9 @@
             $sortiert = $passt;
             sort($sortiert);
             $gemeinsam = $sortiert[intdiv(count($sortiert), 2)];
+            if (! empty($e['bilder'][0]['_neu_zaehlen'])) {
+                $nummer = 0;
+            }
             foreach ($e['bilder'] as $k => &$b) {
                 $box = $b['quelle']['box'] ?? [0, 0, 1, 1];
                 $b['_nr'] = ++$nummer;
@@ -133,7 +146,20 @@
         $laengen = array_map('mb_strlen', $zeilen);
         return max($laengen) <= 40 && array_sum($laengen) / count($laengen) <= 18 ? $zeilen : null;
     };
-    $hoehe = function (array $bausteine) use (&$hoehe, $l, $bildBreite, $aspekt, $lineatur, $zeichenBreite, $bildgruppeHoehe, $wortliste, $listenSpalten) {
+    // Spalten, Einträge je Spalte und Schrift eines Wortspeichers – lieber weniger Spalten als kleinere Schrift
+    // (höchstens 85 % der Profilgröße); dieselbe Rechnung für Satz und Höhenschätzung
+    $wortlisteSatz = function (array $liste) use ($l, $listenSpalten, $tabellenSchrift) {
+        for ($sp = $listenSpalten; $sp >= 1; $sp--) {
+            $proSpalte = (int) ceil(count($liste) / $sp);
+            $schrift = $tabellenSchrift(['zeilen' => array_map(null, ...array_pad(array_chunk($liste, $proSpalte), max(2, $sp), []))]);
+            if ($schrift >= $l['groesse'] * 0.85) {
+                break;
+            }
+        }
+        $sp = max(1, $sp);
+        return [$sp, (int) ceil(count($liste) / $sp), $sp > 1 ? $schrift : $l['groesse']];
+    };
+    $hoehe = function (array $bausteine) use (&$hoehe, $l, $bildBreite, $aspekt, $lineatur, $zeichenBreite, $bildgruppeHoehe, $wortliste, $wortlisteSatz, $rasterReihen) {
         $zeichenJeZeile = max(10, $l['nutzbreite_pt'] * 0.92 / $zeichenBreite($l['groesse']));
         $zeilen = fn (string $text) => max(1, (int) ceil(mb_strlen($text) / $zeichenJeZeile) + substr_count($text, "\n"));
         $summe = 0;
@@ -145,7 +171,7 @@
                 'anweisung' => $l['zeilenhoehe_pt'] * $zeilen($b['text'] ?? ''),
                 'text', 'aufgabe' => $l['zeilenhoehe_pt'] * $zeilen($text) + $hoehe($b['kinder'] ?? []),
                 'kasten' => $wortliste($b)
-                    ? $l['zeilenhoehe_pt'] * (ceil(count($wortliste($b)) / $listenSpalten) + 1) + $l['groesse']
+                    ? $l['zeilenhoehe_pt'] * ($wortlisteSatz($wortliste($b))[1] + 1) + $l['groesse']
                     : $l['zeilenhoehe_pt'] * ($zeilen($text) + 1) + $l['groesse'],
                 'ankreuzen' => count($b['optionen'] ?? []) * ($l['ankreuz_pt'] + $l['groesse']) + (($b['frage'] ?? '') !== '' ? $l['zeilenhoehe_pt'] : 0),
                 'tabelle' => array_sum(array_map(function ($zeile) use ($l, $zeichenBreite) {
@@ -153,7 +179,7 @@
                     $zeilenJeZelle = max(array_map(fn ($z) => max(1, (int) ceil(mb_strlen((string) $z) * $zeichenBreite($l['groesse']) / max(20, $breite - $l['groesse']))), $zeile ?: ['']));
                     return max($l['zeilenhoehe_pt'] * 1.2, $zeilenJeZelle * $l['zeilenhoehe_pt']) + $l['groesse'] * 0.6;
                 }, $b['zeilen'] ?? [])),
-                'rechenfeld' => (int) ($b['reihen'] ?? 2) * $l['raster_pt'] + ($text !== '' ? $l['zeilenhoehe_pt'] : 0),
+                'rechenfeld' => $rasterReihen($b) * $l['raster_pt'] + ($text !== '' ? $l['zeilenhoehe_pt'] : 0),
                 'schreiblinien' => (int) ($b['anzahl'] ?? 3) * ($lineatur($b) === 'grundschule' ? $l['gs_band_pt'] * 5.5 : $l['linienabstand_pt']),
                 'zeichenflaeche' => (int) ($b['hoehe'] ?? 6) * $l['linienabstand_pt'],
                 'bildgruppe' => $bildgruppeHoehe($b),
@@ -266,7 +292,23 @@
         }
         table.ab-tabelle th { font-weight: bold; }
         table.ab-tabelle thead { display: table-header-group; }
+        /* DomPDF: passt die erste Zeile nicht mehr auf die Seite, bliebe der Kopf allein zurück und würde danach nie
+           wiederholt – so wandern Kopf (und Überschrift davor) mit der ersten Zeile auf die nächste Seite */
+        table.ab-tabelle tbody tr:first-child { page-break-before: avoid; }
+        table.ab-tabelle thead tr { page-break-after: avoid; }
         .ab-stapel { border: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_linie'] }}; padding: {{ round($l['groesse'] * 0.3) }}pt {{ round($l['groesse'] * 0.5) }}pt; margin-bottom: {{ round($l['groesse'] * 0.4) }}pt; }
+        /* Mathe: echter Bruch, Periodenstrich, Hochzahl */
+        .ab-bruch { display: inline-block; vertical-align: text-bottom; text-align: center; font-size: 85%; line-height: 1.1; margin: 0 {{ round($l['groesse'] * 0.08, 1) }}pt; }
+        .ab-bruch-z { display: block; border-bottom: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_text'] }}; padding: 0 {{ round($l['groesse'] * 0.1, 1) }}pt; }
+        .ab-bruch-n { display: block; padding: 0 {{ round($l['groesse'] * 0.1, 1) }}pt; }
+        .ab-periode { text-decoration: overline; }
+        sup.ab-hoch { font-size: 70%; vertical-align: super; line-height: 0; }
+        .ab-zuordnen-links { margin: 0 0 {{ round($l['groesse'] * 0.3) }}pt; }
+        .ab-zuordnen-rechts { margin: {{ round($l['groesse'] * 0.6) }}pt 0; padding-left: {{ round($l['groesse'] * 0.5) }}pt; }
+        .ab-zuordnen-rechts p { margin: {{ round($l['groesse'] * 0.15) }}pt 0; }
+        table.ab-zuordnen-antwort { border-collapse: collapse; }
+        table.ab-zuordnen-block { border-collapse: collapse; width: 100%; } table.ab-zuordnen-block > tr > td, table.ab-zuordnen-block td { padding: 0; }
+        table.ab-zuordnen-antwort td { padding: {{ round($l['groesse'] * 0.3) }}pt {{ round($l['groesse'] * 0.6) }}pt {{ round($l['groesse'] * 0.3) }}pt 0; }
         .ab-stapel-legende { margin-bottom: {{ round($l['groesse'] * 0.5) }}pt; font-weight: bold; }
         .ab-stapel-feld { margin: {{ round($l['groesse'] * 0.15) }}pt 0; }
         .ab-stapel-kopf { font-weight: bold; }
@@ -302,7 +344,8 @@
         // Überschriften/Anweisungen (auch mehrere hintereinander) nie allein am Seitenende: sie bleiben beim
         // nächsten Baustein – auch bei einer Aufgabe, solange sie keine Tabellen/Kästen enthält (verschachteltes
         // „nicht teilen“ verliert in DomPDF Rahmen)
-        $bindbar = fn (array $b) => in_array($b['typ'], ['bild', 'rechenfeld', 'schreiblinien', 'zeichenflaeche', 'ankreuzen', 'kasten', 'text'], true)
+        // kurze Tabellen (bis knapp halbe Seite) auch: ein Tabellenkopf am Seitenende ohne Zeilen hilft niemandem
+        $bindbar = fn (array $b) => in_array($b['typ'], ['bild', 'rechenfeld', 'schreiblinien', 'zeichenflaeche', 'ankreuzen', 'kasten', 'text', 'tabelle'], true)
             || ($b['typ'] === 'aufgabe' && ! collect($b['kinder'] ?? [])->contains(fn ($k) => in_array($k['typ'], ['tabelle', 'kasten', 'bildgruppe'], true)));
         for ($i = 0; $i < count($liste); $i++) {
             $b = $liste[$i];

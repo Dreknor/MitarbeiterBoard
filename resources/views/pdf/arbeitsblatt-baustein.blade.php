@@ -114,7 +114,8 @@
                         // auf die nächste Seite, wenn sie noch passen (halbleere Seiten). Sie halten zeilenweise
                         // zusammen und wiederholen den Kopf.
                         $tabelleDrin = collect($gruppe)->contains(fn ($k) => in_array($k['typ'], ['tabelle', 'bildgruppe'], true));
-                        $halten = ! $tabelleDrin && ($block ? $avoid && $hoehe($teile) <= $l['nutzhoehe_pt'] * 0.8 : $zusammen($teile));
+                        // … außer kurzen (bis knapp halbe Seite): dort bleibt die Aufgabe mit ihrer Tabelle zusammen
+                        $halten = $tabelleDrin ? $zusammen($teile) : ($block ? $avoid && $hoehe($teile) <= $l['nutzhoehe_pt'] * 0.8 : $zusammen($teile));
                     @endphp
                     <div class="{{ $halten ? 'ab-zusammen' : '' }}">
                         @if($gi === 0 && $kopf)
@@ -147,7 +148,33 @@
         @php
             // Antwortspalten (im Rumpf überall leer) bekommen Platz zum Schreiben statt der schmalsten Breite
             $zeilenT = array_values($b['zeilen'] ?? []);
-            $kopfT = !empty($b['kopfzeile']) && count($zeilenT) > 1 ? array_shift($zeilenT) : null;
+            $kopfT = !empty($b['kopfzeile']) && count($zeilenT) > 1 ? array_values(array_shift($zeilenT)) : null;
+            // Spaltenpaare (Vorgabe | Antwort | Vorgabe | Antwort – die Köpfe wiederholen sich): Teile untereinander
+            // als eine schmale Tabelle statt einer breiten mit winziger Schrift oder gestapelten Blöcken
+            foreach ([2, 3] as $g) {
+                $n = $kopfT ? count($kopfT) : 0;
+                if ($n < 2 * $g || $n % $g) {
+                    continue;
+                }
+                $normT = fn ($k) => mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string) $k)));
+                $teileT = array_chunk(array_map($normT, $kopfT), $g);
+                if (count(array_unique(array_map('json_encode', $teileT))) !== 1 || implode('', $teileT[0]) === '') {
+                    continue;
+                }
+                $neuT = [];
+                for ($t = 0; $t < $n / $g; $t++) {
+                    foreach ($zeilenT as $z) {
+                        $stueck = array_slice(array_pad(array_values($z), $n, ''), $t * $g, $g);
+                        if (implode('', array_map(fn ($x) => trim((string) $x), $stueck)) !== '') {
+                            $neuT[] = $stueck;
+                        }
+                    }
+                }
+                $kopfT = array_slice($kopfT, 0, $g);
+                $zeilenT = $neuT;
+                $b['zeilen'] = array_merge([$kopfT], $zeilenT);
+                break;
+            }
             $spaltenT = max(array_map('count', $kopfT ? array_merge([$kopfT], $zeilenT) : ($zeilenT ?: [[]])) ?: [0]);
             $leerT = [];
             for ($s = 0; $s < $spaltenT; $s++) {
@@ -156,8 +183,22 @@
             $leerAnzahl = count(array_filter($leerT));
             // mehrere leere Spalten mit kurzem Kopf (T/F, richtig/falsch, A/B/C) sind Ankreuzspalten: schmal,
             // damit die Aussage Platz hat; sonst sind es Schreibspalten
+            // „A Betonung auf langer Handlung“ zählt wie „A“: der Buchstabe steht im Kopf, der volle Text als Legende darüber
+            $kreuzMarke = function ($k) {
+                $k = trim((string) $k);
+                return mb_strlen($k) <= 8 ? $k : (preg_match('/^([A-Za-z])[\s.):]/u', $k, $m) ? $m[1] : null);
+            };
             $ankreuzT = $leerAnzahl >= 2 && $kopfT
-                && collect(array_keys(array_filter($leerT)))->every(fn ($s) => mb_strlen(trim((string) ($kopfT[$s] ?? ''))) <= 8);
+                && collect(array_keys(array_filter($leerT)))->every(fn ($s) => $kreuzMarke($kopfT[$s] ?? '') !== null);
+            $kreuzLegende = $ankreuzT
+                ? collect(array_keys(array_filter($leerT)))->map(fn ($s) => trim((string) $kopfT[$s]))->filter(fn ($k) => mb_strlen($k) > 8)->values()
+                : collect();
+            if ($kreuzLegende->isNotEmpty()) {
+                foreach (array_keys(array_filter($leerT)) as $s) {
+                    $kopfT[$s] = $kreuzMarke($kopfT[$s]);
+                }
+                $b['zeilen'] = array_merge([$kopfT], $zeilenT);
+            }
             $leerBreite = $leerAnzahl && $leerAnzahl < $spaltenT
                 ? ($ankreuzT ? round(min(14, 40 / $leerAnzahl), 1) : round(min(50, 70 / $leerAnzahl), 1))
                 : null;
@@ -168,9 +209,37 @@
             // nur, wenn die Schrift wirklich zu klein würde – Stapeln kostet viel Platz
             $stapeln = $zeilenT && $spaltenT >= 3 && $schriftT < min($l['groesse'] * 0.7, 20);
         @endphp
+        @php
+            // Zuordnen („1 One day they had | pasta every day.“): links nummeriert, rechts durcheinander – nie als
+            // Tabelle setzen (falsche Paare in einer Zeile), sondern zwei Listen und ein Antwortfeld je Nummer
+            $zuordnen = ! $kopfT && $spaltenT === 2 && count($zeilenT) >= 3
+                && collect($zeilenT)->every(fn ($z) => preg_match('/^\s*\d+[\s.)]/u', (string) ($z[0] ?? ''))
+                    && trim((string) ($z[1] ?? '')) !== '' && ! preg_match('/^\s*(\d+|[a-zA-Z])[.)]?\s/u', (string) $z[1]));
+        @endphp
+        @if($zuordnen)
+            <div class="ab-baustein ab-zuordnen">
+                @foreach($zeilenT as $z)<p class="ab-zuordnen-links">{!! $txt($z[0]) !!}</p>@endforeach
+                {{-- rechte Liste und Antworten als ein Block: eine Tabellenzeile teilt DomPDF nie (verschachteltes
+                     „nicht teilen“ wirkt dort nicht) – nur, solange der Block sicher auf eine Seite passt --}}
+                @php $zuordnenBlock = $avoid && (count($zeilenT) * 1.3 + ceil(count($zeilenT) / 4) * 1.5) * $l['zeilenhoehe_pt'] <= $l['nutzhoehe_pt'] * 0.7; @endphp
+                @if($zuordnenBlock)<table class="ab-zuordnen-block"><tr><td>@endif
+                <div class="ab-zuordnen-rechts">
+                    @foreach($zeilenT as $zi => $z)<p><b>{{ chr(97 + $zi) }})</b> {!! $txt($z[1]) !!}</p>@endforeach
+                </div>
+                <table class="ab-zuordnen-antwort"><tr>
+                    @foreach($zeilenT as $z)
+                        @php preg_match('/^\s*(\d+)/u', (string) $z[0], $nr); @endphp
+                        <td><b>{{ $nr[1] }}</b>&nbsp;<span class="ab-luecke" style="width: {{ round($l['groesse'] * 1.6) }}pt"></span></td>
+                        @if(($loop->index + 1) % 4 === 0 && ! $loop->last)</tr><tr>@endif
+                    @endforeach
+                </tr></table>
+                @if($zuordnenBlock)</td></tr></table>@endif
+            </div>
+            @break
+        @endif
         @if($stapeln)
             <div class="ab-baustein ab-stapel-liste">
-                @php $legende = collect($kopfT ?? [])->filter(fn ($k) => str_contains((string) $k, '→'))->values(); @endphp
+                @php $legende = $kreuzLegende->merge(collect($kopfT ?? [])->filter(fn ($k) => str_contains((string) $k, '→')))->values(); @endphp
                 @if($legende->isNotEmpty())
                     {{-- gekürzte Köpfe einmal vollständig, damit nichts verloren geht --}}
                     <div class="ab-stapel-legende">@foreach($legende as $k)<div>{!! $txt($k) !!}</div>@endforeach</div>
@@ -208,6 +277,15 @@
             </div>
             @break
         @endif
+        @if($kreuzLegende->isNotEmpty())
+            <div class="ab-stapel-legende ab-zusammen">@foreach($kreuzLegende as $k)<div>{!! $txt($k) !!}</div>@endforeach</div>
+        @endif
+        @php
+            // Buchstabengitter (Suchsel, Kreuzworträtsel) nie teilen, solange es auf eine Seite passt; sonst nur kurze Tabellen
+            $gitterT = $zeilenT && collect($zeilenT)->flatten()->every(fn ($z) => mb_strlen(trim((string) $z)) <= 2);
+            $ganzT = empty($tief) && empty($imPaar) && $avoid && $hoehe([$b]) <= $l['nutzhoehe_pt'] * ($gitterT ? 0.8 : 0.45);
+        @endphp
+        @if($ganzT)<div class="ab-zusammen">@endif
         <table class="ab-baustein ab-tabelle" style="font-size: {{ $schriftT }}pt">
             @if($kopfT)
                 <thead><tr>@foreach($kopfT as $s => $zelle)<th{!! $breiteT($s) !!}>{!! $txt($zelle) !!}</th>@endforeach</tr></thead>
@@ -220,6 +298,7 @@
             @endforeach
             </tbody>
         </table>
+        @if($ganzT)</div>@endif
         @break
 
     @case('kasten')
@@ -227,20 +306,9 @@
         <div class="ab-baustein ab-kasten {{ $ganz($b) ? 'ab-zusammen' : '' }}">
             @if(($b['titel'] ?? '') !== '')<div class="ab-kasten-titel">{!! $txt($b['titel']) !!}</div>@endif
             @if($liste = $wortliste($b))
-                @php
-                    // lieber weniger Spalten als kleinere Schrift (höchstens 85 % der Profilgröße)
-                    for ($sp = $listenSpalten; $sp >= 1; $sp--) {
-                        $proSpalte = (int) ceil(count($liste) / $sp);
-                        $schriftListe = $tabellenSchrift(['zeilen' => array_map(null, ...array_pad(array_chunk($liste, $proSpalte), max(2, $sp), []))]);
-                        if ($schriftListe >= $l['groesse'] * 0.85) {
-                            break;
-                        }
-                    }
-                    $spaltenListe = max(1, $sp);
-                    $proSpalte = (int) ceil(count($liste) / $spaltenListe);
-                @endphp
+                @php [$spaltenListe, $proSpalte, $schriftListe] = $wortlisteSatz($liste); @endphp
                 {{-- spaltenweise gefüllt, aber eine Tabellenzeile je Zeile: DomPDF teilt Zeilen nie über Seiten --}}
-                <table class="ab-wortliste" style="font-size: {{ $spaltenListe > 1 ? $schriftListe : $l['groesse'] }}pt">
+                <table class="ab-wortliste" style="font-size: {{ $schriftListe }}pt">
                     @for($z = 0; $z < $proSpalte; $z++)
                         <tr>@for($s2 = 0; $s2 < $spaltenListe; $s2++)<td style="width: {{ round(100 / $spaltenListe, 2) }}%">{!! $txt($liste[$s2 * $proSpalte + $z] ?? '') !!}</td>@endfor</tr>
                     @endfor
@@ -256,7 +324,7 @@
             @if(!empty($b['inhalt']))<div style="margin-bottom: 4pt">{!! $inhalt($b['inhalt']) !!}</div>@endif
             @php $spalten = empty($tief) ? $l['raster_spalten'] : max(4, $l['raster_spalten'] - 2); @endphp
             <table class="ab-raster" style="width: {{ round($spalten * $l['raster_pt'], 1) }}pt">
-                @for($r = 0; $r < (int) ($b['reihen'] ?? 2); $r++)
+                @for($r = 0; $r < $rasterReihen($b); $r++)
                     <tr>@for($c = 0; $c < $spalten; $c++)<td></td>@endfor</tr>
                 @endfor
             </table>

@@ -178,7 +178,8 @@ class AbSatzService
         $struktur['bausteine'] = $ohneBilder($struktur['bausteine']);
         $woerter = fn (string $t) => array_count_values(array_filter(
             preg_split('/[^\p{L}]+/u', mb_strtolower($t)) ?: [],
-            fn ($w) => mb_strlen($w) >= 3 && ! preg_match('/^[il]+$/u', $w),
+            // „Periode“ wird als Strich über den Ziffern gesetzt (textHtml())
+            fn ($w) => mb_strlen($w) >= 3 && ! preg_match('/^[il]+$/u', $w) && $w !== 'periode',
         ));
 
         try {
@@ -280,6 +281,7 @@ class AbSatzService
             return '<span class="ab-striche" title="'.$anzahl.'">'.$html.'</span>';
         }
 
+        $text = self::matheMarken($text);
         $nullErsetzen = ($l['schrift'] ?? '') === 'atkinson';
         // Terme: Zahl (Operator Zahl)+ bzw. gemischte Zahl „2 2/11“ – als Ganzes zusammenhalten
         $zahl = '(?:\d+\s\d+\/\d+|\(?\d+(?:[.,]\d+)?\)?)';
@@ -308,7 +310,45 @@ class AbSatzService
             $html .= $stueck;
         }
 
-        return nl2br($html, false);
+        return strtr(nl2br($html, false), [
+            self::PERIODE[0] => '<span class="ab-periode">', self::PERIODE[1] => '</span>',
+            self::HOCH[0] => '<sup class="ab-hoch">', self::HOCH[1] => '</sup>',
+            self::BRUCH[0] => '<span class="ab-bruch"><span class="ab-bruch-z">', self::BRUCH[1] => '</span><span class="ab-bruch-n">', self::BRUCH[2] => '</span></span>',
+        ]);
+    }
+
+    /** Platzhalter (Private Use Area) für den Mathe-Satz – überstehen das Escapen und werden am Ende zu HTML. */
+    private const PERIODE = ["\u{E000}", "\u{E001}"];
+
+    private const HOCH = ["\u{E002}", "\u{E003}"];
+
+    private const BRUCH = ["\u{E004}", "\u{E005}", "\u{E006}"];
+
+    /**
+     * Mathe so, wie sie auf dem Papier steht: „0,16 (Periode 16)“ → Strich über 16, „x^2“ → Hochzahl,
+     * „2 2/11“ und „3/4“ → echter Bruch (Zähler über Nenner). Brüche nur in Texten, die nach Mathe aussehen
+     * (Rechenzeichen, gemischte Zahl, „Bruch“) – „Klasse 5/6“ bleibt, wie es ist.
+     */
+    private static function matheMarken(string $text): string
+    {
+        $text = preg_replace_callback('/(\d+[,.]\d*?)(\d+)\s*\(\s*Periode\s+(\d+)\s*\)/iu', function ($m) {
+            $zahl = $m[1].$m[2];
+
+            return str_ends_with($zahl, $m[3])
+                ? substr($zahl, 0, -strlen($m[3])).self::PERIODE[0].$m[3].self::PERIODE[1]
+                : $m[0];
+        }, $text) ?? $text;
+        $text = preg_replace('/\^\s*\(?([−\-]?\d+)\)?/u', self::HOCH[0].'$1'.self::HOCH[1], $text) ?? $text;
+
+        $bruch = '(?<![\d\/.,])(\d{1,4})\/(\d{1,4})(?![\d\/])';
+        $mathe = preg_match('/[=+·×:\x{E002}]|[(−\-]\d+\/\d|\d\s\d+\/\d|br(u|ü)ch/iu', $text) || preg_match('/^\s*[(−\-]?\d+\/\d+\)?\s*$/u', $text);
+        if ($mathe && preg_match('/'.$bruch.'/u', $text)) {
+            // gemischte Zahl: Ganzes und Bruch nicht trennen
+            $text = preg_replace('/(\d)\s+(?=\d{1,4}\/\d)/u', "$1\u{00A0}", $text) ?? $text;
+            $text = preg_replace('/'.$bruch.'/u', self::BRUCH[0].'$1'.self::BRUCH[1].'$2'.self::BRUCH[2], $text) ?? $text;
+        }
+
+        return $text;
     }
 
     /**
