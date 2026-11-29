@@ -174,10 +174,18 @@
                     <div class="ab-stapel">
                         @php $kreuze = []; @endphp
                         @foreach(array_values($zeile) as $s => $zelle)
-                            @php $kopfText = trim((string) ($kopfT[$s] ?? '')); @endphp
+                            @php
+                                // lange Spaltenköpfe („every day, always → Simple Present“) nur mit ihrem Kern wiederholen
+                                $kopfText = trim((string) ($kopfT[$s] ?? ''));
+                                if (str_contains($kopfText, '→')) {
+                                    $kopfText = trim((string) \Illuminate\Support\Str::afterLast($kopfText, '→'));
+                                }
+                                $kopfText = \Illuminate\Support\Str::limit($kopfText, 40);
+                            @endphp
                             @if($ankreuzT && ($leerT[$s] ?? false))
                                 @php $kreuze[] = $kopfText; @endphp
-                            @elseif(trim((string) $zelle) === '' && ($leerT[$s] ?? false))
+                            @elseif(trim((string) $zelle) === '')
+                                {{-- jede leere Zelle ist ein Antwortfeld, nicht nur ganz leere Spalten --}}
                                 <div class="ab-stapel-feld">@if($kopfText !== '')<span class="ab-stapel-kopf">{!! $txt($kopfText) !!}:</span>@endif<div class="ab-linie"></div></div>
                             @elseif(trim((string) $zelle) !== '')
                                 <div class="ab-stapel-feld">@if($kopfText !== '' && $spaltenT > 1)<span class="ab-stapel-kopf">{!! $txt($kopfText) !!}:</span> @endif{!! $txt($zelle) !!}</div>

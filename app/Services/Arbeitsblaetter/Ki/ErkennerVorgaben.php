@@ -510,7 +510,7 @@ Sehgerechte Form – so umbauen, dass ein Kind mit Sehbehinderung ohne Suchen ar
 - Strichlisten/Zählaufgaben: tabelle mit zwei Spalten (Gegenstand | Anzahl bzw. Striche), nie mehr Spalten als im Original.
 - Kopfzeilen und Beschriftungen in der Sprache des Originals lassen (englisches Blatt: "true"/"false", nicht „richtig“/„falsch“).
 - Ankreuzen: mehrfach = true, sobald mehr als eine Antwort richtig sein kann („Kreuze alle … an“, Mehrfachauswahl, Option „beide“); nur bei genau einer richtigen Antwort false.
-- Periodische Dezimalzahlen als „0,3 (Periode 3)“, Brüche als „3/4“, Potenzen als „10^3“.
+- Periodische Dezimalzahlen als „0,3 (Periode 3)“ – genau prüfen, über wie viele Ziffern der Periodenstrich reicht, und ALLE angeben („0,16 (Periode 16)“, „0,416 (Periode 6)“); Brüche als „3/4“, Potenzen als „10^3“.
 - Zähl- und Suchbilder (Wimmelbild, „Zähle die …“, „Finde …“): EIN bild-Baustein mit dem ganzen Bild – nie in Einzelteile zerlegen, sonst stimmt das Ergebnis nicht.
 - Schreiblinien gehören direkt hinter ihre Frage: jede Frage mit eigenem Antwortraum bekommt ihre eigenen schreiblinien (so viele wie im Original), nie alle Linien gesammelt am Ende.
 - Abbildungen: box eng um die Grafik selbst – ohne Überschrift, Anweisung, Aufgabentext, Tabellen oder Schmuckfiguren daneben; mehrere getrennte Bilder (z. B. sechs Bilder zum Benennen) als einzelne bild-Bausteine, nicht als ein großes Bild.

@@ -346,8 +346,11 @@ class AbSatzService
     private function schriften(string $schrift, string $modus): array
     {
         $ergebnis = [];
+        // Atkinson: Zahlen mit Null stehen in Liberation Sans (Atkinsons Null ist durchgestrichen) –
+        // maßlich nah an Atkinson, DejaVu fiel sichtbar größer und breiter aus
+        $benoetigt = $schrift === 'atkinson' ? ['atkinson', 'liberation'] : [$schrift];
         foreach (array_keys(self::SCHRIFT_DATEIEN) as $name) {
-            if ($name !== $schrift) {
+            if (! in_array($name, $benoetigt, true)) {
                 continue;
             }
             $dateien = [];

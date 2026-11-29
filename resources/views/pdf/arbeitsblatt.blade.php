@@ -221,7 +221,7 @@
         /* Überschrift, Anweisung, Einleitung („… :“) und Aufgabenkopf nie allein am Seitenende */
         h1, .ab-anweisung, .ab-einleitung, .ab-kopf-bindet, .ab-kasten-titel { page-break-after: avoid; }
         p, .ab-kopf-ohne, td { orphans: 2; widows: 2; }
-        .ab-null { font-family: 'DejaVu Sans', 'Liberation Sans', Arial, sans-serif; }
+        .ab-null { font-family: '{{ \App\Services\Arbeitsblaetter\AbSatzService::familie('liberation') }}', 'DejaVu Sans', sans-serif; }
         .ab-term { }
         .ab-striche { white-space: nowrap; }
         .ab-strich { display: inline-block; width: {{ max(2, round($l['groesse'] * 0.12, 1)) }}pt; height: {{ round($l['groesse'] * 1.1, 1) }}pt; background: {{ $l['farbe_text'] }}; margin-right: {{ round($l['groesse'] * 0.28, 1) }}pt; vertical-align: middle; }
