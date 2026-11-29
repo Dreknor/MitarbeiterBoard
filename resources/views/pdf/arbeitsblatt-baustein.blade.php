@@ -170,6 +170,11 @@
         @endphp
         @if($stapeln)
             <div class="ab-baustein ab-stapel-liste">
+                @php $legende = collect($kopfT ?? [])->filter(fn ($k) => str_contains((string) $k, '→'))->values(); @endphp
+                @if($legende->isNotEmpty())
+                    {{-- gekürzte Köpfe einmal vollständig, damit nichts verloren geht --}}
+                    <div class="ab-stapel-legende">@foreach($legende as $k)<div>{!! $txt($k) !!}</div>@endforeach</div>
+                @endif
                 @foreach($zeilenT as $zeile)
                     <div class="ab-stapel">
                         @php $kreuze = []; @endphp
@@ -180,7 +185,6 @@
                                 if (str_contains($kopfText, '→')) {
                                     $kopfText = trim((string) \Illuminate\Support\Str::afterLast($kopfText, '→'));
                                 }
-                                $kopfText = \Illuminate\Support\Str::limit($kopfText, 40);
                             @endphp
                             @if($ankreuzT && ($leerT[$s] ?? false))
                                 @php $kreuze[] = $kopfText; @endphp

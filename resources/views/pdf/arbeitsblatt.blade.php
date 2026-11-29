@@ -266,7 +266,8 @@
         }
         table.ab-tabelle th { font-weight: bold; }
         table.ab-tabelle thead { display: table-header-group; }
-        .ab-stapel { border: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_linie'] }}; padding: {{ round($l['groesse'] * 0.3) }}pt {{ round($l['groesse'] * 0.5) }}pt; margin-bottom: {{ round($l['groesse'] * 0.4) }}pt; page-break-inside: avoid; }
+        .ab-stapel { border: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_linie'] }}; padding: {{ round($l['groesse'] * 0.3) }}pt {{ round($l['groesse'] * 0.5) }}pt; margin-bottom: {{ round($l['groesse'] * 0.4) }}pt; }
+        .ab-stapel-legende { margin-bottom: {{ round($l['groesse'] * 0.5) }}pt; font-weight: bold; }
         .ab-stapel-feld { margin: {{ round($l['groesse'] * 0.15) }}pt 0; }
         .ab-stapel-kopf { font-weight: bold; }
         td.ab-stapel-kreuz { padding: 0 {{ round($l['groesse'] * 1.2) }}pt 0 {{ round($l['groesse'] * 0.4) }}pt; vertical-align: middle; }
