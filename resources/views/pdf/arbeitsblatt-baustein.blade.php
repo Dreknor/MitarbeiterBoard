@@ -128,7 +128,11 @@
                         @endif
                         <div class="ab-kinder">
                             @foreach($gruppe as $kind)
+                                {{-- passt die Gruppe nicht als Ganzes, bleibt wenigstens ein kleiner Kasten/Ankreuzblock heil --}}
+                                @php $einzelBlock = ! $halten && $avoid && in_array($kind['typ'], ['kasten', 'ankreuzen'], true) && $hoehe([$kind]) <= $l['nutzhoehe_pt'] * 0.5; @endphp
+                                @if($einzelBlock)<table class="ab-block"><tr><td>@endif
                                 @include('pdf.arbeitsblatt-baustein', ['b' => $kind, 'tief' => 1])
+                                @if($einzelBlock)</td></tr></table>@endif
                             @endforeach
                         </div>
                     </div>
@@ -214,6 +218,12 @@
             $schriftT = $tabellenSchrift($b);
             // nur, wenn die Schrift wirklich zu klein würde – Stapeln kostet viel Platz
             $stapeln = $zeilenT && $spaltenT >= 3 && $schriftT < min($l['groesse'] * 0.7, 20);
+            // hohe Zeilen (mehrzeilige Aussagen): DomPDF wiederholt dort den Kopf nicht verlässlich
+            $hoheZeilen = $zeilenT && $hoehe([$b]) / max(1, count($zeilenT) + ($kopfT ? 1 : 0)) > $l['zeilenhoehe_pt'] * 2.8;
+            // Ankreuztabelle mit hohen Zeilen: je Aussage ein Block, jedes Kästchen mit eigener Beschriftung (T/F, A/B/C) –
+            // braucht keinen Tabellenkopf auf der Folgeseite
+            $kreuzBloecke = $ankreuzT && $hoheZeilen;
+            $stapeln = $stapeln || $kreuzBloecke;
         @endphp
         @php
             // Zuordnen („1 One day they had | pasta every day.“): links nummeriert, rechts durcheinander – nie als
@@ -252,12 +262,20 @@
         @endif
         @if($stapeln)
             <div class="ab-baustein ab-stapel-liste">
-                @php $legende = $kreuzLegende->merge(collect($kopfT ?? [])->filter(fn ($k) => str_contains((string) $k, '→')))->values(); @endphp
+                @php
+                    $legende = $kreuzLegende->merge(collect($kopfT ?? [])->filter(fn ($k) => str_contains((string) $k, '→')))->values();
+                    // Ankreuz-Blöcke: die Köpfe der Textspalten („Aussage“) einmal darüber – in den Blöcken stehen sie nicht
+                    if ($kreuzBloecke) {
+                        $legende = collect($kopfT ?? [])->filter(fn ($k, $s) => ! ($leerT[$s] ?? false) && trim((string) $k) !== '')->values()->merge($legende);
+                    }
+                @endphp
                 @if($legende->isNotEmpty())
                     {{-- gekürzte Köpfe einmal vollständig, damit nichts verloren geht --}}
                     <div class="ab-stapel-legende">@foreach($legende as $k)<div>{!! $txt($k) !!}</div>@endforeach</div>
                 @endif
                 @foreach($zeilenT as $zeile)
+                    {{-- Ankreuz-Blöcke als eine Tabellenzeile: Aussage und Kästchen nie getrennt --}}
+                    @if($kreuzBloecke)<table class="ab-block"><tr><td>@endif
                     <div class="ab-stapel">
                         @php $kreuze = []; @endphp
                         @foreach(array_values($zeile) as $s => $zelle)
@@ -274,7 +292,7 @@
                                 {{-- jede leere Zelle ist ein Antwortfeld, nicht nur ganz leere Spalten --}}
                                 <div class="ab-stapel-feld">@if($kopfText !== '')<span class="ab-stapel-kopf">{!! $txt($kopfText) !!}:</span>@endif<div class="ab-linie"></div></div>
                             @elseif(trim((string) $zelle) !== '')
-                                <div class="ab-stapel-feld">@if($kopfText !== '' && $spaltenT > 1)<span class="ab-stapel-kopf">{!! $txt($kopfText) !!}:</span> @endif{!! $txt($zelle) !!}</div>
+                                <div class="ab-stapel-feld">@if($kopfText !== '' && $spaltenT > 1 && ! $kreuzBloecke)<span class="ab-stapel-kopf">{!! $txt($kopfText) !!}:</span> @endif{!! $txt($zelle) !!}</div>
                             @endif
                         @endforeach
                         @if($kreuze)
@@ -286,6 +304,7 @@
                             </tr></table>
                         @endif
                     </div>
+                    @if($kreuzBloecke)</td></tr></table>@endif
                 @endforeach
             </div>
             @break
@@ -309,12 +328,9 @@
         @endphp
         @if($gitterBlock)<table class="ab-block"><tr><td>@endif
         @if($ganzT)<div class="ab-zusammen">@endif
-        @php
-            // DomPDF verrechnet sich nach einem wiederholten Kopf bei hohen Zeilen (mehrzeilige Aussagen) und setzt
-            // dann je Seite nur noch eine Zeile – dort den Kopf nur einmal setzen
-            $hoheZeilen = $zeilenT && $hoehe([$b]) / max(1, count($zeilenT) + ($kopfT ? 1 : 0)) > $l['zeilenhoehe_pt'] * 2.2;
-        @endphp
-        <table class="ab-baustein ab-tabelle {{ $gitterT ? 'ab-gitter' : '' }} {{ $hoheZeilen ? 'ab-kopf-einmal' : '' }}" style="font-size: {{ $gitterT ? $l['groesse'] : $schriftT }}pt; {{ $gitterT ? 'width: auto' : '' }}">
+        {{-- DomPDF verrechnet sich nach einem wiederholten Kopf bei hohen Zeilen und setzt dann je Seite nur eine Zeile:
+             dort den Kopf nur einmal; bei niedrigen Zeilen steht der Kopf nie mit weniger als zwei Zeilen am Seitenende --}}
+        <table class="ab-baustein ab-tabelle {{ $gitterT ? 'ab-gitter' : '' }} {{ $hoheZeilen ? 'ab-kopf-einmal' : 'ab-kopf-mehrfach' }}" style="font-size: {{ $gitterT ? $l['groesse'] : $schriftT }}pt; {{ $gitterT ? 'width: auto' : '' }}">
             @if($kopfT)
                 <thead><tr>@foreach($kopfT as $s => $zelle)<th{!! $breiteT($s) !!}>{!! $txt($zelle) !!}</th>@endforeach</tr></thead>
             @endif

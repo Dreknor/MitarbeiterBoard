@@ -338,7 +338,7 @@ Messer"],
             ['typ' => 'tabelle', 'kopfzeile' => true, 'zeilen' => [
                 ['Satz', 'A Betonung auf langer Handlung', 'B Zwei lange Handlungen'], ['1 My cat was sleeping.', '', ''],
             ]],
-        ]), AbProfil::normalisieren(['groesse' => 28]), 'pdf');
+        ]), AbProfil::normalisieren([]), 'pdf');
         $this->assertSame(1, substr_count($html, '<th>Present</th>'), 'Kopf nur einmal');
         $this->assertStringContainsString('<td>He is</td>', $html);
         $this->assertSame(4, substr_count($html, '<tr>') - 2, 'I go, We need, He is + Zeile der zweiten Tabelle; leere Teile fallen weg');
@@ -346,6 +346,20 @@ Messer"],
         $this->assertMatchesRegularExpression('/<th style="width: [\d.]+%">A<\/th>/', $html);
         $this->assertStringContainsString('<div>A Betonung auf langer Handlung</div>', $html);
         $this->assertStringContainsString('tbody tr:first-child { page-break-before: avoid; }', $html, 'Kopf nie allein am Seitenende');
+    }
+
+    public function test_ankreuztabelle_mit_hohen_zeilen_wird_bloecke_mit_beschrifteten_kaestchen(): void
+    {
+        $html = app(AbSatzService::class)->html($this->blatt([], [
+            ['typ' => 'tabelle', 'kopfzeile' => true, 'zeilen' => [
+                ['Aussage', 'T', 'F'],
+                ['1 Wenn wir das Past Continuous verwenden, sprechen wir über eine länger andauernde Handlung.', '', ''],
+                ['2 Das Past Continuous wird verwendet, um über die Gegenwart zu berichten.', '', ''],
+            ]],
+        ]), AbProfil::normalisieren(['groesse' => 28]), 'pdf');
+        $this->assertSame(2, substr_count($html, '<table class="ab-block"><tr><td>'), 'Aussage und Kästchen nie getrennt');
+        $this->assertSame(2, substr_count($html, '<td class="ab-stapel-kreuz">T</td>'), 'jedes Kästchen trägt seine Beschriftung');
+        $this->assertStringContainsString('<div>Aussage</div>', $html, 'Spaltenkopf einmal darüber (Wortprüfung)');
     }
 
     public function test_zuordnen_wird_zwei_listen_mit_antwortfeldern(): void
@@ -377,8 +391,8 @@ Messer"],
         $l = AbProfil::layout(AbProfil::normalisieren(['groesse' => 28]));
         $html = AbSatzService::textHtml('1 4/7 · 0,3 (Periode 3) : (−3/2)^2 =', $l);
         $this->assertStringContainsString('<span class="ab-bruch-z">4</span><span class="ab-bruch-n">7</span>', $html);
-        $this->assertStringContainsString(",<span class=\"ab-periode\">3\u{0305}</span>", $html, 'Überstrich direkt auf jeder Ziffer');
-        $this->assertStringContainsString("<span class=\"ab-periode\">1\u{0305}6\u{0305}</span>", AbSatzService::textHtml('0,16 (Periode 16)', $l));
+        $this->assertStringContainsString(',<span class="ab-periode">3</span>', $html, 'Strich über genau der Periode');
+        $this->assertStringContainsString('<span class="ab-periode">16</span>', AbSatzService::textHtml('0,16 (Periode 16)', $l));
         $this->assertStringContainsString('<sup class="ab-hoch">2</sup>', $html);
         $this->assertStringNotContainsString('Periode', $html);
         $this->assertStringNotContainsString('ab-bruch', AbSatzService::textHtml('Klasse 5/6', $l), 'kein Bruch ohne Mathe');

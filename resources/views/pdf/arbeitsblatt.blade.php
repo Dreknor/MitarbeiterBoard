@@ -294,6 +294,7 @@
         table.ab-gitter td, table.ab-gitter th { width: {{ round($l['groesse'] * 1.7) }}pt; height: {{ round($l['groesse'] * 1.7) }}pt; padding: 0; text-align: center; vertical-align: middle; line-height: 1; }
         table.ab-tabelle thead { display: table-header-group; }
         table.ab-tabelle.ab-kopf-einmal thead { display: table-row-group; }
+        table.ab-kopf-mehrfach tbody tr:first-child + tr { page-break-before: avoid; }
         /* DomPDF: passt die erste Zeile nicht mehr auf die Seite, bliebe der Kopf allein zurück und würde danach nie
            wiederholt – so wandern Kopf (und Überschrift davor) mit der ersten Zeile auf die nächste Seite */
         table.ab-tabelle tbody tr:first-child { page-break-before: avoid; }
@@ -304,7 +305,7 @@
         .ab-bruch-z { display: block; border-bottom: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_text'] }}; padding: 0 {{ round($l['groesse'] * 0.1, 1) }}pt; }
         .ab-bruch-n { display: block; padding: 0 {{ round($l['groesse'] * 0.1, 1) }}pt; }
         /* Strich direkt über genau den Ziffern der Periode (overline säße am oberen Rand der Zeilenhöhe) */
-        .ab-periode { font-family: 'DejaVu Sans', sans-serif; }
+        .ab-periode { font-family: 'DejaVu Sans', sans-serif; border-top: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_text'] }}; }
         sup.ab-hoch { font-size: 70%; vertical-align: super; line-height: 0; }
         .ab-zuordnen-links { margin: 0 0 {{ round($l['groesse'] * 0.3) }}pt; }
         .ab-zuordnen-rechts { margin: {{ round($l['groesse'] * 0.6) }}pt 0; padding-left: {{ round($l['groesse'] * 0.5) }}pt; }
