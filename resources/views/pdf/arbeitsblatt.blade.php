@@ -291,10 +291,14 @@
         .ab-schreiblinien { background: #fff; padding: 0 {{ round($l['groesse'] * 0.3) }}pt {{ round($l['groesse'] * 0.3) }}pt; }
         .ab-schreiblinien .ab-linie, .ab-schreiblinien .ab-gs div { border-color: #000; }
         .ab-stapel-feld .ab-linie, .ab-bild-linie { background: #fff; border-bottom-color: #000; }
-        .ab-luecke { background: #fff; border-bottom-color: #000; }
+        /* Abstand nach oben: sonst deckt der weiße Balken einer umbrochenen Lücke die Nenner der Brüche darüber ab */
+        .ab-luecke { background: #fff; border-bottom-color: #000; margin-top: {{ round($l['groesse'] * 0.45, 1) }}pt; }
         .ab-zeichenflaeche { background: #fff; }
         table.ab-raster td { background: #fff; border-color: #000; }
-        table.ab-tabelle td.ab-antwort { background: #fff; }
+        table.ab-tabelle td.ab-antwort { background: #fff; border-color: #000; }
+        /* Kästchen mindestens 1,2 × Schriftgröße – gut zu treffen und als Kästchen zu erkennen */
+        img.ab-kaestchen { width: {{ max($l['ankreuz_pt'], round($l['groesse'] * 1.2)) }}pt; height: {{ max($l['ankreuz_pt'], round($l['groesse'] * 1.2)) }}pt; }
+        td.ab-kaestchen-zelle { width: {{ max($l['ankreuz_pt'], round($l['groesse'] * 1.2)) + 4 }}pt; }
         @endif
         table.ab-tabelle { border-collapse: collapse; width: 100%; }
         table.ab-tabelle tr { page-break-inside: avoid; }
