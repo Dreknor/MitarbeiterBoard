@@ -189,6 +189,10 @@ class AbQuellenService
         }
 
         $bild = $this->ausrichten($bild, $inhalt);
+        // Blatt quer oder kopfüber fotografiert (EXIF sagt dazu nichts): an den Textzeilen erkennen
+        if (config('arbeitsblaetter.automatisch_drehen', true)) {
+            $bild = \App\Support\AbLeserichtung::ausrichten($bild);
+        }
 
         $max = (int) config('arbeitsblaetter.max_bild_px', 2400);
         $b = imagesx($bild);

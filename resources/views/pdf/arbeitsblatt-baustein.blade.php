@@ -162,8 +162,40 @@
                 ? ($ankreuzT ? round(min(14, 40 / $leerAnzahl), 1) : round(min(50, 70 / $leerAnzahl), 1))
                 : null;
             $breiteT = fn ($s) => $leerBreite && ($leerT[$s] ?? false) ? ' style="width: '.$leerBreite.'%"' : '';
+            // Großdruck: Statt die Schrift unter 80 % zu verkleinern, wird jede Zeile ein eigener Block
+            // („Kopf: Inhalt“ untereinander, leere Antwortzellen als Schreiblinie, Ankreuzspalten als Kästchen)
+            $schriftT = $tabellenSchrift($b);
+            $stapeln = $zeilenT && $spaltenT >= 2 && $schriftT < $l['groesse'] * 0.8;
         @endphp
-        <table class="ab-baustein ab-tabelle" style="font-size: {{ $tabellenSchrift($b) }}pt">
+        @if($stapeln)
+            <div class="ab-baustein ab-stapel-liste">
+                @foreach($zeilenT as $zeile)
+                    <div class="ab-stapel">
+                        @php $kreuze = []; @endphp
+                        @foreach(array_values($zeile) as $s => $zelle)
+                            @php $kopfText = trim((string) ($kopfT[$s] ?? '')); @endphp
+                            @if($ankreuzT && ($leerT[$s] ?? false))
+                                @php $kreuze[] = $kopfText; @endphp
+                            @elseif(trim((string) $zelle) === '' && ($leerT[$s] ?? false))
+                                <div class="ab-stapel-feld">@if($kopfText !== '')<span class="ab-stapel-kopf">{!! $txt($kopfText) !!}:</span>@endif<div class="ab-linie"></div></div>
+                            @elseif(trim((string) $zelle) !== '')
+                                <div class="ab-stapel-feld">@if($kopfText !== '' && $spaltenT > 1)<span class="ab-stapel-kopf">{!! $txt($kopfText) !!}:</span> @endif{!! $txt($zelle) !!}</div>
+                            @endif
+                        @endforeach
+                        @if($kreuze)
+                            <table class="ab-option"><tr>
+                                @foreach($kreuze as $kreuz)
+                                    <td class="ab-kaestchen-zelle"><img class="ab-kaestchen" src="{{ $kaestchen(false, false) }}" alt="Kästchen"></td>
+                                    <td class="ab-stapel-kreuz">{!! $txt($kreuz) !!}</td>
+                                @endforeach
+                            </tr></table>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+            @break
+        @endif
+        <table class="ab-baustein ab-tabelle" style="font-size: {{ $schriftT }}pt">
             @if($kopfT)
                 <thead><tr>@foreach($kopfT as $s => $zelle)<th{!! $breiteT($s) !!}>{!! $txt($zelle) !!}</th>@endforeach</tr></thead>
             @endif

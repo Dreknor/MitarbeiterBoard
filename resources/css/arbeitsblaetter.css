@@ -218,6 +218,16 @@
 .ab-wrapper .ab-schritte li.is-aktiv i { @apply text-indigo-500; }
 .ab-wrapper .ab-schritte li.is-fertig { @apply text-slate-600; }
 .ab-wrapper .ab-schritte li.is-fertig i { @apply text-emerald-500; }
+
+/* Bildprüfung im Schnellmodus */
+.ab-wrapper .ab-pruef-raster { @apply grid gap-3 sm:grid-cols-2; }
+.ab-wrapper .ab-pruef-bild { @apply flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3; }
+.ab-wrapper .ab-pruef-bild.is-weg { @apply opacity-50; }
+.ab-wrapper .ab-pruef-bild.is-weg .ab-pruef-paar { @apply line-through; }
+.ab-wrapper .ab-pruef-kopf { @apply flex gap-2 text-sm min-w-0; }
+.ab-wrapper .ab-pruef-kopf span { @apply truncate text-slate-500; }
+.ab-wrapper .ab-pruef-paar { @apply grid grid-cols-2 gap-2 items-center; }
+.ab-wrapper .ab-pruef-paar img { @apply block max-h-48 w-full object-contain rounded-lg border border-slate-200 bg-white; }
 .ab-wrapper .ab-fassungen { @apply grid gap-2 list-none p-0 m-0; }
 .ab-wrapper .ab-fassungen li { @apply flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2; }
 .ab-wrapper .ab-fassungen li:last-child { @apply border-b-0 pb-0; }

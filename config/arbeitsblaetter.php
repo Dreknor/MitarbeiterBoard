@@ -92,6 +92,9 @@ return [
     'max_upload_kb' => 20480,
     'max_bild_px' => 2400,
 
+    // Fotos, die quer oder kopfüber aufgenommen wurden, an den Textzeilen erkennen und drehen (App\Support\AbLeserichtung)
+    'automatisch_drehen' => env('AB_AUTOMATISCH_DREHEN', true),
+
     // Entwürfe ohne Freigabe nach so vielen Tagen melden (nicht löschen)
     'entwurf_erinnerung_tage' => 90,
 ];

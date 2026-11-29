@@ -212,9 +212,9 @@ class TestberichtTest extends TestCase
         $html = app(AbSatzService::class)->html($blatt, AbProfil::normalisieren(['groesse' => 28, 'fett' => true]), 'pdf');
         $this->assertStringNotContainsString('<h1>05 d2', $html, 'Dateiname nie als Titel');
         $this->assertStringContainsString('<td class="ab-nummer">3</td>', $html, 'Nummer in eigener Zelle statt negativem Einzug');
-        $this->assertMatchesRegularExpression('/ab-tabelle[^"]*" style="font-size: (\d+(\.\d+)?)pt/', $html);
-        preg_match('/ab-tabelle[^"]*" style="font-size: ([\d.]+)pt/', $html, $m);
-        $this->assertLessThan(28, (float) $m[1], 'breite Tabelle wird verkleinert statt über den Rand zu laufen');
+        // breite Tabelle in Großdruck: zeilenweise gestapelt statt verkleinert oder über den Rand
+        $this->assertStringContainsString('class="ab-stapel"', $html);
+        $this->assertStringContainsString('<div class="ab-stapel-feld">ich war</div>', $html);
     }
 
     public function test_lehrkraft_material_wird_erkannt(): void

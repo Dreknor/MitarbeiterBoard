@@ -266,6 +266,10 @@
         }
         table.ab-tabelle th { font-weight: bold; }
         table.ab-tabelle thead { display: table-header-group; }
+        .ab-stapel { border: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_linie'] }}; padding: {{ round($l['groesse'] * 0.3) }}pt {{ round($l['groesse'] * 0.5) }}pt; margin-bottom: {{ round($l['groesse'] * 0.4) }}pt; page-break-inside: avoid; }
+        .ab-stapel-feld { margin: {{ round($l['groesse'] * 0.15) }}pt 0; }
+        .ab-stapel-kopf { font-weight: bold; }
+        td.ab-stapel-kreuz { padding: 0 {{ round($l['groesse'] * 1.2) }}pt 0 {{ round($l['groesse'] * 0.4) }}pt; vertical-align: middle; }
         .ab-bild { page-break-inside: avoid; text-align: left; }
         /* Invertiert ohne Kontrast-Aufbereitung: Bilder auf weißem Grund; mit Aufbereitung sind sie selbst invertiert */
         .ab-bild img { max-width: 100%; {{ $l['invertiert'] && ! $l['bild_kontrast'] ? 'background: #fff; padding: 4pt;' : '' }} }

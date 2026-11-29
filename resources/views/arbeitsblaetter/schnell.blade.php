@@ -13,7 +13,7 @@
     ]))" x-cloak>
     <a href="{{ route('arbeitsblaetter.index') }}" class="ab-back mb-3"><i class="fas fa-arrow-left"></i> Bibliothek</a>
     <h1 class="ab-page-title mb-1" x-text="blatt.titel"></h1>
-    <p class="ab-page-sub mb-5">Schnellmodus – das Blatt wird ohne Prüfung gesetzt. <a href="{{ route('arbeitsblaetter.edit', $blatt) }}" class="underline">Im erweiterten Modus prüfen und bearbeiten</a></p>
+    <p class="ab-page-sub mb-5">Schnellmodus – nur die Abbildungen werden kurz geprüft, alles andere setzt die KI ohne Prüfung. <a href="{{ route('arbeitsblaetter.edit', $blatt) }}" class="underline">Im erweiterten Modus prüfen und bearbeiten</a></p>
 
     {{-- Fortschritt --}}
     <ol class="ab-schritte mb-5" x-show.important="schritt !== 'fertig' && schritt !== 'fehler'">
@@ -25,6 +25,35 @@
         </template>
     </ol>
     <div class="ab-alert ab-alert-amber mb-4" x-show.important="schritt === 'erkennung' && blatt.fehler"><i class="fas fa-exclamation-triangle mt-0.5"></i><div x-text="blatt.fehler"></div></div>
+
+    {{-- Bildprüfung: die KI-Ausschnitte sind ungenau – vor dem Setzen kurz ansehen --}}
+    <template x-if="schritt === 'pruefen'">
+        <div class="ab-card mb-4">
+            <div class="ab-card-body">
+                <p class="mb-1 font-semibold">Passen die Abbildungen?</p>
+                <p class="mb-4 text-sm text-slate-600">Rechts ist der Ausschnitt rot auf dem Original markiert. Fehlt am Rand etwas: „Größer schneiden“. Gehört ein Bild nicht aufs Blatt: „Weglassen“. Genauer zuschneiden geht im erweiterten Modus.</p>
+                <div class="ab-pruef-raster">
+                    <template x-for="e in pruefliste" :key="e.id">
+                        <div class="ab-pruef-bild" :class="e.weg && 'is-weg'">
+                            <div class="ab-pruef-kopf"><strong x-text="'Bild ' + e.nr"></strong><span x-text="e.beschreibung"></span></div>
+                            <div class="ab-pruef-paar">
+                                <img :src="e.url" :alt="'Ausschnitt Bild ' + e.nr">
+                                <img :src="e.seite" alt="Lage auf der Originalseite" x-show="e.seite">
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" class="ab-btn ab-btn-ghost ab-btn-sm" @click="groesser(e)" :disabled="e.laedt || e.weg"><i class="fas" :class="e.laedt ? 'fa-spinner fa-spin' : 'fa-expand'"></i> Größer schneiden</button>
+                                <button type="button" class="ab-btn ab-btn-ghost ab-btn-sm" @click="e.weg = !e.weg"><i class="fas" :class="e.weg ? 'fa-undo' : 'fa-trash-alt'"></i> <span x-text="e.weg ? 'Doch behalten' : 'Weglassen'"></span></button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-3 mt-4">
+                    <label class="text-sm text-slate-600"><input type="checkbox" :checked="!pruefAn" @change="pruefungUmschalten()"> Bilder künftig nicht prüfen</label>
+                    <button type="button" class="ab-btn ab-btn-primary" @click="pruefungFertig()" :disabled="pruefSpeichert"><i class="fas" :class="pruefSpeichert ? 'fa-spinner fa-spin' : 'fa-check'"></i> Bilder passen – Fassungen erzeugen</button>
+                </div>
+            </div>
+        </div>
+    </template>
 
     {{-- Fehler --}}
     <div class="ab-alert ab-alert-red mb-4" x-show.important="schritt === 'fehler'" role="alert"><i class="fas fa-exclamation-circle mt-0.5"></i>

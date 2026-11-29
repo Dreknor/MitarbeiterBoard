@@ -238,6 +238,14 @@ function erkennungAnstossen(blatt) {
  * Originale als zeichenbare Quellen laden (Seitenreihenfolge wie im Editor): PDF-Seiten werden mit
  * pdf.js in Canvas gerendert, Fotos als Bild geladen. Für das Ausschneiden im Schnellmodus.
  */
+function speicherLesen(schluessel) {
+    try { return localStorage.getItem(schluessel); } catch (e) { return null; }
+}
+
+function speicherSchreiben(schluessel, wert) {
+    try { localStorage.setItem(schluessel, wert); } catch (e) { /* ohne Speicher */ }
+}
+
 async function originaleLaden(originale) {
     const seiten = [];
     for (const o of originale) {
@@ -556,15 +564,23 @@ function registerComponents(Alpine) {
     });
 
     /* Schnellmodus-Statusseite: Erkennung abwarten → Abbildungen aus dem Original schneiden → freigeben + setzen */
-    Alpine.data('abSchnellStatus', (konfig) => ({
+    Alpine.data('abSchnellStatus', (konfig) => {
+        let seiten = null; // Originalseiten (Canvas/Bild) außerhalb von Alpine
+        let weiter = null;
+        return {
         blatt: konfig.blatt,
         ergebnis: konfig.fertig,
         schritt: 'erkennung',
         fehler: '',
         vorschau: '',
+        // Bildprüfung: die KI-Boxen sind ungenau – vor dem Setzen kurz ansehen (abschaltbar, je Browser)
+        pruefAn: speicherLesen('arbeitsblaetter.bildpruefung') !== 'aus',
+        pruefliste: [],
+        pruefSpeichert: false,
         schritte: [
             { key: 'erkennung', text: 'Blatt wird von der KI erkannt' },
             { key: 'bilder', text: 'Abbildungen werden ausgeschnitten' },
+            { key: 'pruefen', text: 'Abbildungen kurz prüfen' },
             { key: 'satz', text: 'Angepasste Fassungen werden gesetzt' },
         ],
 
@@ -604,6 +620,10 @@ function registerComponents(Alpine) {
                 }
                 this.schritt = 'bilder';
                 await this.bilderAusschneiden();
+                if (this.pruefAn && this.alleBilder().length) {
+                    this.schritt = 'pruefen';
+                    await this.bilderPruefen();
+                }
                 this.schritt = 'satz';
                 const antwort = await anfrage(konfig.fertigUrl, { methode: 'POST', daten: { version: this.blatt.version } });
                 if (antwort.status === 409) return this.abbruch(antwort.message || 'Das Blatt wurde zwischenzeitlich geändert.');
@@ -621,7 +641,7 @@ function registerComponents(Alpine) {
             }));
             if (!offen.length) return;
 
-            const seiten = await originaleLaden(this.blatt.originale);
+            seiten = seiten || await originaleLaden(this.blatt.originale);
             let geaendert = false;
             // je vier Abbildungen gleichzeitig hochladen (Sammelbilder werden in viele Einzelbilder zerlegt)
             const eine = async (b) => {
@@ -634,18 +654,113 @@ function registerComponents(Alpine) {
                 try {
                     const antwort = await anfrage(this.blatt.urls.abbildung, { methode: 'POST', formular: fd });
                     b.media_id = antwort.id;
+                    this.blatt.abbildungen = { ...(this.blatt.abbildungen || {}), [antwort.id]: antwort.url };
                     geaendert = true;
                 } catch (e) { /* diese Abbildung bleibt ohne Bild – Hinweis kommt vom Server */ }
             };
             for (let i = 0; i < offen.length; i += 4) {
                 await Promise.all(offen.slice(i, i + 4).map(eine));
             }
-            if (!geaendert) return;
+            if (geaendert) await this.strukturSpeichern();
+        },
+
+        async strukturSpeichern() {
             const antwort = await anfrage(this.blatt.urls.speichern, { methode: 'PUT', daten: { version: this.blatt.version, struktur: this.blatt.struktur } });
             if (antwort.status === 409) throw new Error(antwort.message || 'Das Blatt wurde zwischenzeitlich geändert.');
             this.blatt.version = antwort.blatt.version;
         },
-    }));
+
+        /** Alle Abbildungen mit Bild (oben und in Aufgaben) in Reihenfolge. */
+        alleBilder() {
+            const liste = [];
+            this.blatt.struktur.bausteine.forEach((b) => [b, ...(b.kinder || [])].forEach((x) => {
+                if (x.typ === 'bild' && x.media_id) liste.push(x);
+            }));
+            return liste;
+        },
+
+        /** Seite verkleinert mit rot markierter Box – zeigt, ob am Ausschnitt etwas fehlt. */
+        seitenVorschau(b) {
+            const quelle = seiten?.[(b.quelle?.seite || 1) - 1];
+            const box = b.quelle?.box;
+            if (!quelle || !box) return '';
+            const breite = quelle.naturalWidth || quelle.width;
+            const hoehe = quelle.naturalHeight || quelle.height;
+            const c = document.createElement('canvas');
+            c.width = 260;
+            c.height = Math.round(260 * hoehe / breite);
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, c.width, c.height);
+            ctx.drawImage(quelle, 0, 0, c.width, c.height);
+            ctx.strokeStyle = '#dc2626';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(box[0] * c.width, box[1] * c.height, (box[2] - box[0]) * c.width, (box[3] - box[1]) * c.height);
+            return c.toDataURL('image/png');
+        },
+
+        async bilderPruefen() {
+            seiten = seiten || await originaleLaden(this.blatt.originale);
+            this.pruefliste = this.alleBilder().map((b, i) => ({
+                id: b.id, nr: i + 1, beschreibung: b.beschreibung || '', url: this.blatt.abbildungen?.[b.media_id] || '',
+                seite: this.seitenVorschau(b), weg: false, laedt: false,
+            }));
+            await new Promise((ok) => { weiter = ok; });
+        },
+
+        bausteinZu(id) {
+            let treffer = null;
+            this.blatt.struktur.bausteine.forEach((b) => [b, ...(b.kinder || [])].forEach((x) => { if (x.id === id) treffer = x; }));
+            return treffer;
+        },
+
+        /** Ausschnitt rundum größer neu schneiden (ohne Feinschnitt) – wenn am Rand etwas fehlt. */
+        async groesser(eintrag) {
+            const b = this.bausteinZu(eintrag.id);
+            const quelle = seiten?.[(b?.quelle?.seite || 1) - 1];
+            if (!b || !quelle || !b.quelle?.box) return;
+            eintrag.laedt = true;
+            try {
+                b.quelle.box = b.quelle.box.map((v, i) => Math.round(Math.min(1, Math.max(0, v + (i < 2 ? -0.04 : 0.04))) * 10000) / 10000);
+                const blob = await ausschnittBlob(quelle, b.quelle.box);
+                const fd = new FormData();
+                fd.append('bild', blob, 'abbildung.png');
+                const antwort = await anfrage(this.blatt.urls.abbildung, { methode: 'POST', formular: fd });
+                b.media_id = antwort.id;
+                this.blatt.abbildungen = { ...(this.blatt.abbildungen || {}), [antwort.id]: antwort.url };
+                eintrag.url = antwort.url;
+                eintrag.seite = this.seitenVorschau(b);
+            } catch (err) {
+                this.fehler = err.message;
+            } finally {
+                eintrag.laedt = false;
+            }
+        },
+
+        pruefungUmschalten() {
+            this.pruefAn = !this.pruefAn;
+            speicherSchreiben('arbeitsblaetter.bildpruefung', this.pruefAn ? 'an' : 'aus');
+        },
+
+        async pruefungFertig() {
+            this.pruefSpeichert = true;
+            try {
+                const weg = new Set(this.pruefliste.filter((e) => e.weg).map((e) => e.id));
+                if (weg.size) {
+                    this.blatt.struktur.bausteine = this.blatt.struktur.bausteine
+                        .filter((b) => !weg.has(b.id))
+                        .map((b) => (b.kinder ? { ...b, kinder: b.kinder.filter((k) => !weg.has(k.id)) } : b));
+                }
+                await this.strukturSpeichern();
+                weiter?.();
+            } catch (err) {
+                this.abbruch(err.message);
+            } finally {
+                this.pruefSpeichert = false;
+            }
+        },
+        };
+    });
 
     /* ─────────────────────────────────────────────────────────────────────
      * Prüf-Editor
