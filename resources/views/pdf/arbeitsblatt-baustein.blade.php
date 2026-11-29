@@ -7,7 +7,8 @@
         // invertiert: weißes Feld mit dunklem Innenrand (auf Papier mit Stift ankreuzbar; ein schwarzer Außenrand
         // verschwände auf dem schwarzen Grund und das Feld sähe wie ein Aufzählungspunkt aus)
         $f = $l['invertiert'] ? '#000' : $l['farbe_linie'];
-        $innen = $l['invertiert'] ? $w * 1.2 : 0;
+        // nur ein schmaler weißer Saum außen – sonst wirkt das Feld wie „▣“ bzw. ein schon gewählter Radio-Knopf
+        $innen = $l['invertiert'] ? $w * 0.35 : 0;
         $grund = $l['invertiert']
             ? ($rund ? '<circle cx="50" cy="50" r="50" fill="#fff"/>' : '<rect x="0" y="0" width="100" height="100" fill="#fff"/>')
             : '';

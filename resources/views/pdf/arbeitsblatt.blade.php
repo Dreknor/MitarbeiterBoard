@@ -291,6 +291,8 @@
         .ab-schreiblinien { background: #fff; padding: 0 {{ round($l['groesse'] * 0.3) }}pt {{ round($l['groesse'] * 0.3) }}pt; }
         .ab-schreiblinien .ab-linie, .ab-schreiblinien .ab-gs div { border-color: #000; }
         .ab-stapel-feld .ab-linie, .ab-bild-linie { background: #fff; border-bottom-color: #000; }
+        /* Abstand zum (weißen) Bild, damit Bild und Antwortfeld nicht ineinanderfließen */
+        .ab-bild-linie { margin-top: {{ round($l['groesse'] * 0.35, 1) }}pt; }
         /* Abstand nach oben: sonst deckt der weiße Balken einer umbrochenen Lücke die Nenner der Brüche darüber ab */
         .ab-luecke { background: #fff; border-bottom-color: #000; margin-top: {{ round($l['groesse'] * 0.45, 1) }}pt; }
         .ab-zeichenflaeche { background: #fff; }
