@@ -165,7 +165,8 @@
             // Großdruck: Statt die Schrift unter 80 % zu verkleinern, wird jede Zeile ein eigener Block
             // („Kopf: Inhalt“ untereinander, leere Antwortzellen als Schreiblinie, Ankreuzspalten als Kästchen)
             $schriftT = $tabellenSchrift($b);
-            $stapeln = $zeilenT && $spaltenT >= 2 && $schriftT < $l['groesse'] * 0.8;
+            // nur, wenn die Schrift wirklich zu klein würde – Stapeln kostet viel Platz
+            $stapeln = $zeilenT && $spaltenT >= 3 && $schriftT < min($l['groesse'] * 0.7, 20);
         @endphp
         @if($stapeln)
             <div class="ab-baustein ab-stapel-liste">

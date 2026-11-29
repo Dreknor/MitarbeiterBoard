@@ -206,7 +206,7 @@ class TestberichtTest extends TestCase
         $blatt = $this->blatt(['titel' => '05 d2 offene geschlossene silben 1'], [
             ['typ' => 'ueberschrift', 'text' => 'Offene oder geschl. Silbe? 1'],
             ['typ' => 'aufgabe', 'nummer' => '3', 'inhalt' => [['typ' => 'text', 'text' => 'Finde das Wort.']]],
-            ['typ' => 'tabelle', 'zeilen' => [['Gegenwart', 'Vergangenheit', 'Übersetzung'], ['ich bin', 'ich war', '']]],
+            ['typ' => 'tabelle', 'zeilen' => [['Gegenwart', 'Vergangenheit', 'Übersetzung', 'Bemerkungen'], ['ich bin', 'ich war', '', 'Unregelmäßigkeit']]],
             ['typ' => 'bild', 'media_id' => null, 'beschreibung' => 'x', 'quelle' => ['seite' => 1, 'box' => [0.1, 0.1, 0.3, 0.2]]],
         ]);
         $html = app(AbSatzService::class)->html($blatt, AbProfil::normalisieren(['groesse' => 28, 'fett' => true]), 'pdf');
