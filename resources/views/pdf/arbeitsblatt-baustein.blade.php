@@ -82,6 +82,10 @@
                 // Antwortlinien bleiben bei ihrer Frage bzw. ihrem Kennzeichen („+“, „–“, „?“), auch vor der ersten Teilaufgabe
                 $vorher = $gruppen ? end($gruppen[count($gruppen) - 1]) : null;
                 $haengtAn = $kind['typ'] === 'schreiblinien' && $vorher && in_array($vorher['typ'], ['text', 'ankreuzen'], true);
+                // Satzpaar: ein Lückensatz bleibt bei seinem Vorgabesatz ohne Lücke („I am in a hurry.“ → „I ___ in a hurry yesterday.“)
+                $mitLuecke = fn ($x) => collect($x['inhalt'] ?? [])->contains(fn ($seg) => ($seg['typ'] ?? '') === 'luecke');
+                $haengtAn = $haengtAn || ($kind['typ'] === 'text' && $mitLuecke($kind) && $vorher && $vorher['typ'] === 'text' && ! $mitLuecke($vorher)
+                    && count($gruppen[count($gruppen) - 1]) === 1);
                 if (! $haengtAn && (! $gruppen || $kind['typ'] === 'aufgabe' || ! $inTeilaufgabe)) {
                     $gruppen[] = [];
                 }
@@ -353,8 +357,12 @@
         @break
 
     @case('kasten')
-        {{-- nur auf oberster Ebene „nicht trennen“: verschachtelt verliert DomPDF sonst Rahmen/Tabellen --}}
-        <div class="ab-baustein ab-kasten {{ $ganz($b) ? 'ab-zusammen' : '' }}">
+        {{-- Kasten/Wortspeicher bis gut eine halbe Seite als eine Tabellenzeile: nie geteilt, auf jeder Ebene
+             (page-break-inside wirkt verschachtelt nicht). Schätzt die Höhe zu knapp, findet pdf() fehlende Wörter
+             und setzt ohne Sperre neu. --}}
+        @php $kastenBlock = $avoid && $hoehe([$b]) <= $l['nutzhoehe_pt'] * 0.6; @endphp
+        @if($kastenBlock)<table class="ab-block"><tr><td>@endif
+        <div class="ab-baustein ab-kasten {{ ! $kastenBlock && $ganz($b) ? 'ab-zusammen' : '' }}">
             @if(($b['titel'] ?? '') !== '')<div class="ab-kasten-titel">{!! $txt($b['titel']) !!}</div>@endif
             @if($liste = $wortliste($b))
                 @php [$spaltenListe, $proSpalte, $schriftListe] = $wortlisteSatz($liste); @endphp
@@ -368,6 +376,7 @@
                 <div>{!! $inhalt($b['inhalt'] ?? []) !!}</div>
             @endif
         </div>
+        @if($kastenBlock)</td></tr></table>@endif
         @break
 
     @case('rechenfeld')

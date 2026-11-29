@@ -412,6 +412,19 @@ Messer"],
         $this->assertMatchesRegularExpression('/<td>I am<br>\s*ich bin<\/td>/', $html, 'Paare nebeneinander, je zwei Spalten in einer Zelle');
     }
 
+    public function test_kasten_und_satzpaar_bleiben_ganz(): void
+    {
+        $html = app(AbSatzService::class)->html($this->blatt([], [
+            ['typ' => 'kasten', 'titel' => 'Merke', 'inhalt' => 'Bei einer offenen Silbe steht der Vokal am Ende.'],
+            ['typ' => 'aufgabe', 'nummer' => '1', 'inhalt' => [['typ' => 'text', 'text' => 'Setze ein.']], 'kinder' => [
+                ['typ' => 'text', 'inhalt' => [['typ' => 'text', 'text' => 'I am in a hurry.']]],
+                ['typ' => 'text', 'inhalt' => [['typ' => 'text', 'text' => 'I '], ['typ' => 'luecke', 'laenge' => 10], ['typ' => 'text', 'text' => ' in a hurry yesterday.']]],
+            ]],
+        ]), AbProfil::normalisieren(['groesse' => 28]), 'pdf');
+        $this->assertMatchesRegularExpression('/<table class="ab-block"><tr><td>\s*<div class="ab-baustein ab-kasten/', $html, 'Kasten als unteilbare Zeile');
+        $this->assertMatchesRegularExpression('/I am in a hurry\.<\/p>\s*<p class="ab-baustein ">I <span class="ab-luecke"/', $html, 'Lückensatz direkt bei seinem Vorgabesatz');
+    }
+
     public function test_bildnummern_beginnen_mit_neuer_ueberschrift_neu(): void
     {
         $bild = fn () => ['typ' => 'bild', 'media_id' => null, 'beschreibung' => 'x', 'quelle' => ['seite' => 1, 'box' => [0.1, 0.1, 0.2, 0.3]]];
