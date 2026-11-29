@@ -215,6 +215,16 @@ class AbStruktur
             if ($text !== null) {
                 $hinweise[] = ['id' => $b['id'], 'text' => $text];
             }
+            // Periode nur über einem Teil der Nachkommastellen („0,16 (Periode 6)“): kann stimmen, wird aber oft falsch
+            // erkannt (Strich über 16 vs. 6) und ändert in Mathe das Ergebnis – die Lehrkraft soll es kurz prüfen
+            $klar = ($b['text'] ?? '').' '.self::segmentText($b['inhalt'] ?? []);
+            if (preg_match_all('/\d+[,.](\d+)\s*\(\s*Periode\s+(\d+)\s*\)/iu', $klar, $treffer, PREG_SET_ORDER)) {
+                foreach ($treffer as $t) {
+                    if (strlen($t[2]) < strlen($t[1])) {
+                        $hinweise[] = ['id' => $b['id'], 'text' => 'Bitte prüfen: Bei „'.$t[0].'“ ist nur ein Teil der Nachkommastellen periodisch – stimmt das mit dem Original überein?'];
+                    }
+                }
+            }
         }
 
         return $hinweise;

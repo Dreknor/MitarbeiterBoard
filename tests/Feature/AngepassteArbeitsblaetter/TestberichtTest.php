@@ -438,6 +438,15 @@ Messer"],
         $this->assertStringNotContainsString('.ab-schreiblinien { background: #fff;', $normal);
     }
 
+    public function test_teilweise_periode_ist_ein_pruefhinweis(): void
+    {
+        $hinweise = \App\Support\AbStruktur::pruefhinweise(['bausteine' => [
+            ['id' => 'a', 'typ' => 'text', 'inhalt' => [['typ' => 'text', 'text' => '(0,16 (Periode 6) − 1) und 0,7 (Periode 7)']]],
+        ]]);
+        $this->assertCount(1, $hinweise, 'nur die teilweise Periode, nicht 0,7 mit voller Periode');
+        $this->assertStringContainsString('0,16 (Periode 6)', $hinweise[0]['text']);
+    }
+
     public function test_bildnummern_beginnen_mit_neuer_ueberschrift_neu(): void
     {
         $bild = fn () => ['typ' => 'bild', 'media_id' => null, 'beschreibung' => 'x', 'quelle' => ['seite' => 1, 'box' => [0.1, 0.1, 0.2, 0.3]]];
