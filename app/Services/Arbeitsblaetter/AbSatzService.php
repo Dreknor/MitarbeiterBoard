@@ -310,8 +310,15 @@ class AbSatzService
             $html .= $stueck;
         }
 
+        // Periode: kombinierender Überstrich (U+0305) hinter jeder Ziffer, in DejaVu Sans – liegt direkt über genau
+        // diesen Ziffern. Rahmen/overline setzte DomPDF mit Abstand bzw. verschob die Ziffer (inline-block).
+        $html = preg_replace_callback('/\x{E000}(.*?)\x{E001}/u', function ($m) {
+            $ziffern = preg_split('//u', strip_tags($m[1]), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+            return '<span class="ab-periode">'.implode('', array_map(fn ($z) => $z."\u{0305}", $ziffern)).'</span>';
+        }, $html) ?? $html;
+
         return strtr(nl2br($html, false), [
-            self::PERIODE[0] => '<span class="ab-periode">', self::PERIODE[1] => '</span>',
             self::HOCH[0] => '<sup class="ab-hoch">', self::HOCH[1] => '</sup>',
             self::BRUCH[0] => '<span class="ab-bruch"><span class="ab-bruch-z">', self::BRUCH[1] => '</span><span class="ab-bruch-n">', self::BRUCH[2] => '</span></span>',
         ]);

@@ -79,7 +79,10 @@
             $gruppen = [];
             $inTeilaufgabe = false;
             foreach ($b['kinder'] ?? [] as $kind) {
-                if (! $gruppen || $kind['typ'] === 'aufgabe' || ! $inTeilaufgabe) {
+                // Antwortlinien bleiben bei ihrer Frage bzw. ihrem Kennzeichen („+“, „–“, „?“), auch vor der ersten Teilaufgabe
+                $vorher = $gruppen ? end($gruppen[count($gruppen) - 1]) : null;
+                $haengtAn = $kind['typ'] === 'schreiblinien' && $vorher && in_array($vorher['typ'], ['text', 'ankreuzen'], true);
+                if (! $haengtAn && (! $gruppen || $kind['typ'] === 'aufgabe' || ! $inTeilaufgabe)) {
                     $gruppen[] = [];
                 }
                 $inTeilaufgabe = $inTeilaufgabe || $kind['typ'] === 'aufgabe';
@@ -117,7 +120,9 @@
                         // … außer kurzen (bis knapp halbe Seite): dort bleibt die Aufgabe mit ihrer Tabelle zusammen
                         $halten = $tabelleDrin ? $zusammen($teile) : ($block ? $avoid && $hoehe($teile) <= $l['nutzhoehe_pt'] * 0.8 : $zusammen($teile));
                     @endphp
-                    <div class="{{ $halten ? 'ab-zusammen' : '' }}">
+                    {{-- als eine Tabellenzeile: verschachteltes „nicht teilen“ ignoriert DomPDF, eine Zeile teilt es nie --}}
+                    @if($halten)<table class="ab-block"><tr><td>@endif
+                    <div>
                         @if($gi === 0 && $kopf)
                             <div class="ab-kopf-bindet">{!! $kopfHtml($b) !!}</div>
                         @endif
@@ -127,6 +132,7 @@
                             @endforeach
                         </div>
                     </div>
+                    @if($halten)</td></tr></table>@endif
                 @endforeach
             </div>
         @endif
@@ -285,11 +291,14 @@
             @break
         @endif
         @if($kreuzLegende->isNotEmpty())
-            <div class="ab-stapel-legende ab-zusammen">@foreach($kreuzLegende as $k)<div>{!! $txt($k) !!}</div>@endforeach</div>
+            <div class="ab-stapel-legende ab-zusammen ab-kopf-bindet">@foreach($kreuzLegende as $k)<div>{!! $txt($k) !!}</div>@endforeach</div>
         @endif
         @php
             // Buchstabengitter (Suchsel, Kreuzworträtsel) nie teilen, solange es auf eine Seite passt; sonst nur kurze Tabellen
-            $gitterT = $zeilenT && collect($zeilenT)->flatten()->every(fn ($z) => mb_strlen(trim((string) $z)) <= 2);
+            // (leere Antworttabellen sind kein Gitter – fast alle Felder müssen einen Buchstaben tragen)
+            $zellenT = collect($zeilenT)->flatten();
+            $gitterT = $zeilenT && $zellenT->every(fn ($z) => mb_strlen(trim((string) $z)) <= 2)
+                && $zellenT->filter(fn ($z) => trim((string) $z) !== '')->count() >= $zellenT->count() * 0.8;
             $ganzT = empty($tief) && empty($imPaar) && $avoid && $hoehe([$b]) <= $l['nutzhoehe_pt'] * 0.45;
             // ein Gitter als eine Tabellenzeile – auch in einer Aufgabe, wo „nicht teilen“ nicht wirkt
             // Höhe eines Gitters: eine Zeile je Reihe (die allgemeine Tabellenschätzung rechnet mit Text und ist viel zu hoch)
@@ -300,7 +309,12 @@
         @endphp
         @if($gitterBlock)<table class="ab-block"><tr><td>@endif
         @if($ganzT)<div class="ab-zusammen">@endif
-        <table class="ab-baustein ab-tabelle {{ $gitterT ? 'ab-gitter' : '' }}" style="font-size: {{ $gitterT ? $l['groesse'] : $schriftT }}pt; {{ $gitterT ? 'width: auto' : '' }}">
+        @php
+            // DomPDF verrechnet sich nach einem wiederholten Kopf bei hohen Zeilen (mehrzeilige Aussagen) und setzt
+            // dann je Seite nur noch eine Zeile – dort den Kopf nur einmal setzen
+            $hoheZeilen = $zeilenT && $hoehe([$b]) / max(1, count($zeilenT) + ($kopfT ? 1 : 0)) > $l['zeilenhoehe_pt'] * 2.2;
+        @endphp
+        <table class="ab-baustein ab-tabelle {{ $gitterT ? 'ab-gitter' : '' }} {{ $hoheZeilen ? 'ab-kopf-einmal' : '' }}" style="font-size: {{ $gitterT ? $l['groesse'] : $schriftT }}pt; {{ $gitterT ? 'width: auto' : '' }}">
             @if($kopfT)
                 <thead><tr>@foreach($kopfT as $s => $zelle)<th{!! $breiteT($s) !!}>{!! $txt($zelle) !!}</th>@endforeach</tr></thead>
             @endif

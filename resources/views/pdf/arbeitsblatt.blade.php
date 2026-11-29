@@ -293,21 +293,18 @@
         table.ab-tabelle th { font-weight: bold; }
         table.ab-gitter td, table.ab-gitter th { width: {{ round($l['groesse'] * 1.7) }}pt; height: {{ round($l['groesse'] * 1.7) }}pt; padding: 0; text-align: center; vertical-align: middle; line-height: 1; }
         table.ab-tabelle thead { display: table-header-group; }
+        table.ab-tabelle.ab-kopf-einmal thead { display: table-row-group; }
         /* DomPDF: passt die erste Zeile nicht mehr auf die Seite, bliebe der Kopf allein zurück und würde danach nie
            wiederholt – so wandern Kopf (und Überschrift davor) mit der ersten Zeile auf die nächste Seite */
         table.ab-tabelle tbody tr:first-child { page-break-before: avoid; }
         table.ab-tabelle thead tr { page-break-after: avoid; }
-        /* … und mindestens zwei Zeilen: Kopf + „Bild 1“ allein am Seitenende hilft niemandem */
-        table.ab-tabelle tbody tr:first-child + tr { page-break-before: avoid; }
-        /* … und die letzte Zeile nie allein auf der neuen Seite („bat“) */
-        table.ab-tabelle tbody tr:last-child { page-break-before: avoid; }
         .ab-stapel { border: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_linie'] }}; padding: {{ round($l['groesse'] * 0.3) }}pt {{ round($l['groesse'] * 0.5) }}pt; margin-bottom: {{ round($l['groesse'] * 0.4) }}pt; }
         /* Mathe: echter Bruch, Periodenstrich, Hochzahl */
         .ab-bruch { display: inline-block; vertical-align: text-bottom; text-align: center; font-size: 85%; line-height: 1.1; margin: 0 {{ round($l['groesse'] * 0.08, 1) }}pt; }
         .ab-bruch-z { display: block; border-bottom: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_text'] }}; padding: 0 {{ round($l['groesse'] * 0.1, 1) }}pt; }
         .ab-bruch-n { display: block; padding: 0 {{ round($l['groesse'] * 0.1, 1) }}pt; }
         /* Strich direkt über genau den Ziffern der Periode (overline säße am oberen Rand der Zeilenhöhe) */
-        .ab-periode { border-top: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_text'] }}; }
+        .ab-periode { font-family: 'DejaVu Sans', sans-serif; }
         sup.ab-hoch { font-size: 70%; vertical-align: super; line-height: 0; }
         .ab-zuordnen-links { margin: 0 0 {{ round($l['groesse'] * 0.3) }}pt; }
         .ab-zuordnen-rechts { margin: {{ round($l['groesse'] * 0.6) }}pt 0; padding-left: {{ round($l['groesse'] * 0.5) }}pt; }

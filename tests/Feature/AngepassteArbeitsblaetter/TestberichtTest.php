@@ -365,8 +365,11 @@ Messer"],
             ['typ' => 'aufgabe', 'nummer' => '2', 'inhalt' => [['typ' => 'text', 'text' => 'Find the words.']], 'kinder' => [['typ' => 'tabelle', 'zeilen' => $gitter]]],
         ]), AbProfil::normalisieren(['groesse' => 28]), 'pdf');
         $this->assertStringContainsString('<table class="ab-block"><tr><td>', $html, 'eine Tabellenzeile teilt DomPDF nie');
-        $this->assertStringContainsString('ab-gitter', $html);
-        $this->assertStringContainsString('tbody tr:last-child { page-break-before: avoid; }', $html);
+        $this->assertStringContainsString('ab-tabelle ab-gitter', $html);
+
+        // leere Antworttabellen (Strichliste zum Ausfüllen) sind kein Gitter
+        $leer = app(AbSatzService::class)->html($this->blatt([], [['typ' => 'tabelle', 'zeilen' => array_fill(0, 4, ['', ''])]]), AbProfil::normalisieren(['groesse' => 28]), 'pdf');
+        $this->assertStringNotContainsString('ab-tabelle ab-gitter', $leer);
     }
 
     public function test_mathe_mit_bruch_periode_und_hochzahl(): void
@@ -374,7 +377,8 @@ Messer"],
         $l = AbProfil::layout(AbProfil::normalisieren(['groesse' => 28]));
         $html = AbSatzService::textHtml('1 4/7 · 0,3 (Periode 3) : (−3/2)^2 =', $l);
         $this->assertStringContainsString('<span class="ab-bruch-z">4</span><span class="ab-bruch-n">7</span>', $html);
-        $this->assertStringContainsString(',<span class="ab-periode">3</span>', $html);
+        $this->assertStringContainsString(",<span class=\"ab-periode\">3\u{0305}</span>", $html, 'Überstrich direkt auf jeder Ziffer');
+        $this->assertStringContainsString("<span class=\"ab-periode\">1\u{0305}6\u{0305}</span>", AbSatzService::textHtml('0,16 (Periode 16)', $l));
         $this->assertStringContainsString('<sup class="ab-hoch">2</sup>', $html);
         $this->assertStringNotContainsString('Periode', $html);
         $this->assertStringNotContainsString('ab-bruch', AbSatzService::textHtml('Klasse 5/6', $l), 'kein Bruch ohne Mathe');
