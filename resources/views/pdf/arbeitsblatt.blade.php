@@ -285,6 +285,17 @@
         table.ab-raster td { width: {{ $l['raster_pt'] }}pt; height: {{ $l['raster_pt'] }}pt; padding: 0; border: {{ max(0.5, round($l['linienstaerke'] * 0.5, 2)) }}pt solid {{ $l['farbe_linie'] }}; }
         .ab-schreiblinien.ab-geteilt { margin-bottom: 0; }
         .ab-linie { height: {{ $l['linienabstand_pt'] }}pt; border-bottom: {{ $l['linienstaerke'] }}pt solid {{ $l['farbe_linie'] }}; }
+        @if($l['invertiert'])
+        /* Kontrast invertiert: Antwortflächen hell ausgespart – zum Lesen bleibt alles hell auf dunkel, geschrieben
+           wird mit Stift auf Weiß (schwarze Flächen sind auf Papier nicht beschreibbar) */
+        .ab-schreiblinien { background: #fff; padding: 0 {{ round($l['groesse'] * 0.3) }}pt {{ round($l['groesse'] * 0.3) }}pt; }
+        .ab-schreiblinien .ab-linie, .ab-schreiblinien .ab-gs div { border-color: #000; }
+        .ab-stapel-feld .ab-linie, .ab-bild-linie { background: #fff; border-bottom-color: #000; }
+        .ab-luecke { background: #fff; border-bottom-color: #000; }
+        .ab-zeichenflaeche { background: #fff; }
+        table.ab-raster td { background: #fff; border-color: #000; }
+        table.ab-tabelle td.ab-antwort { background: #fff; }
+        @endif
         table.ab-tabelle { border-collapse: collapse; width: 100%; }
         table.ab-tabelle tr { page-break-inside: avoid; }
         table.ab-tabelle td, table.ab-tabelle th {

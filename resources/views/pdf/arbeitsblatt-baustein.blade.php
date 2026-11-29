@@ -4,10 +4,12 @@
     $kaestchen = function (bool $rund, bool $an) use ($l) {
         $g = 100;
         $w = max(4, round(max(1, $l['linienstaerke']) / $l['ankreuz_pt'] * $g, 1));
-        $f = $l['farbe_linie'];
+        // invertiert: Kästchen hell ausgespart (auf Papier mit Stift ankreuzbar), Rand schwarz
+        $f = $l['invertiert'] ? '#000' : $l['farbe_linie'];
+        $fuellung = $l['invertiert'] ? '#fff' : 'none';
         $form = $rund
-            ? '<circle cx="50" cy="50" r="'.(50 - $w / 2).'" fill="none" stroke="'.$f.'" stroke-width="'.$w.'"/>'
-            : '<rect x="'.($w / 2).'" y="'.($w / 2).'" width="'.($g - $w).'" height="'.($g - $w).'" fill="none" stroke="'.$f.'" stroke-width="'.$w.'"/>';
+            ? '<circle cx="50" cy="50" r="'.(50 - $w / 2).'" fill="'.$fuellung.'" stroke="'.$f.'" stroke-width="'.$w.'"/>'
+            : '<rect x="'.($w / 2).'" y="'.($w / 2).'" width="'.($g - $w).'" height="'.($g - $w).'" fill="'.$fuellung.'" stroke="'.$f.'" stroke-width="'.$w.'"/>';
         $kreuz = $an ? '<path d="M27 27 L73 73 M73 27 L27 73" stroke="'.$f.'" stroke-width="'.($w * 1.6).'" stroke-linecap="round"/>' : '';
 
         return 'data:image/svg+xml;base64,'.base64_encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">'.$form.$kreuz.'</svg>');
@@ -347,7 +349,7 @@
             <tbody>
             @foreach($zeilenT as $i => $zeile)
                 <tr>
-                    @foreach($zeile as $s => $zelle)<td{!! ! $kopfT && $i === 0 ? $breiteT($s) : '' !!}>{!! $txt($zelle) !!}</td>@endforeach
+                    @foreach($zeile as $s => $zelle)<td{!! ! $kopfT && $i === 0 ? $breiteT($s) : '' !!}{!! trim((string) $zelle) === '' ? ' class="ab-antwort"' : '' !!}>{!! $txt($zelle) !!}</td>@endforeach
                 </tr>
             @endforeach
             </tbody>

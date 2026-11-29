@@ -425,6 +425,19 @@ Messer"],
         $this->assertMatchesRegularExpression('/I am in a hurry\.<\/p>\s*<p class="ab-baustein ">I <span class="ab-luecke"/', $html, 'Lückensatz direkt bei seinem Vorgabesatz');
     }
 
+    public function test_kontrast_invertiert_spart_antwortflaechen_hell_aus(): void
+    {
+        $blatt = $this->blatt([], [
+            ['typ' => 'tabelle', 'zeilen' => [['monster', ''], ['witch', '']]],
+            ['typ' => 'schreiblinien', 'anzahl' => 2],
+        ]);
+        $invertiert = app(AbSatzService::class)->html($blatt, AbProfil::normalisieren(['farbschema' => 'invertiert']), 'pdf');
+        $this->assertStringContainsString('.ab-schreiblinien { background: #fff;', $invertiert, 'auf Papier mit Stift beschreibbar');
+        $this->assertStringContainsString('<td class="ab-antwort"></td>', $invertiert);
+        $normal = app(AbSatzService::class)->html($blatt, AbProfil::normalisieren([]), 'pdf');
+        $this->assertStringNotContainsString('.ab-schreiblinien { background: #fff;', $normal);
+    }
+
     public function test_bildnummern_beginnen_mit_neuer_ueberschrift_neu(): void
     {
         $bild = fn () => ['typ' => 'bild', 'media_id' => null, 'beschreibung' => 'x', 'quelle' => ['seite' => 1, 'box' => [0.1, 0.1, 0.2, 0.3]]];
