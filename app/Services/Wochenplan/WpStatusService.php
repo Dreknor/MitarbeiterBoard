@@ -214,7 +214,7 @@ class WpStatusService
         $spalten = [];
         foreach ($plan->planFaecher as $pf) {
             foreach ($pf->aufgaben as $a) {
-                $spalten[] = ['id' => $a->id, 'fach' => $pf->display_name, 'aufgabe' => $a->aufgabe, 'niveau' => $a->niveau];
+                $spalten[] = ['id' => $a->id, 'fach' => $pf->display_name, 'aufgabe' => $a->aufgabe, 'symbol' => $a->symbol, 'niveau' => $a->niveau];
             }
         }
 
@@ -392,6 +392,7 @@ class WpStatusService
         return [
             'id' => $a->id,
             'aufgabe' => $a->aufgabe,
+            'symbol' => $a->symbol,
             'dauer' => $a->dauer,
             'niveau' => $a->niveau,
             'link' => $a->link,

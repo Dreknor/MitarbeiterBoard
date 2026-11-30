@@ -12,6 +12,7 @@
         'formatvorlagen' => $formatvorlagen->map(fn ($f) => ['id' => $f->id, 'name' => $f->name])->values(),
         'klassen' => $klassen->map(fn ($k) => ['id' => $k->id, 'name' => $k->name])->values(),
         'niveaus' => \App\Models\Wochenplan\WpPlan::NIVEAUS,
+    'aufgabenSymbole' => collect(\App\Models\Wochenplan\WpAufgabe::SYMBOLE)->map(fn ($name, $zeichen) => ['zeichen' => $zeichen, 'name' => $name])->values(),
         'tagebuchAktiv' => $tagebuchAktiv,
         'tagebuchAufgaben' => $diaryTasks->map(fn ($t) => [
             'id' => $t->id,
@@ -339,6 +340,7 @@
                                             <template x-if="bearbeiten?.id !== a.id">
                                                 <div class="flex-1 min-w-0">
                                                     <span x-show.important="a.freiwillig" class="font-bold text-amber-600" title="freiwillige Aufgabe">*</span>
+                                                    <span x-show.important="a.symbol" class="wp-aufgabe-symbol" x-text="a.symbol"></span>
                                                     <span class="text-sm text-gray-800 whitespace-pre-line" x-text="a.aufgabe"></span>
                                                     <span x-show.important="a.dauer" class="ml-1 text-xs italic text-gray-400" x-text="'(' + a.dauer + ')'"></span>
                                                     <div class="mt-0.5 flex flex-wrap items-center gap-1">
@@ -371,6 +373,7 @@
                                                         </select>
                                                         <input type="url" class="wp-input wp-input-sm" x-model="bearbeiten.link" placeholder="Link (https://…)" maxlength="500">
                                                     </div>
+                                                    @include('wochenplan.new.partials.symbolwahl', ['modell' => 'bearbeiten'])
                                                     <div class="flex flex-wrap gap-4 text-sm text-gray-700">
                                                         <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="bearbeiten.freiwillig"> freiwillig (*)</label>
                                                         <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="bearbeiten.freiarbeit"> Empfehlung für die Freiarbeit</label>
@@ -407,6 +410,9 @@
                                                 <template x-for="(name, n) in config.niveaus" :key="n"><option :value="n" x-text="name"></option></template>
                                             </select>
                                             <input type="url" class="wp-input wp-input-sm" x-model="neu[fach.id].link" placeholder="Link (optional)" maxlength="500">
+                                            <div class="sm:col-span-3">
+                                                @include('wochenplan.new.partials.symbolwahl', ['modell' => 'neu[fach.id]'])
+                                            </div>
                                             <div class="flex flex-wrap gap-4 text-sm text-gray-700 sm:col-span-3">
                                                 <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="neu[fach.id].freiwillig"> freiwillig (*)</label>
                                                 <label class="inline-flex items-center gap-1.5"><input type="checkbox" x-model="neu[fach.id].freiarbeit"> Empfehlung für die Freiarbeit</label>
@@ -555,9 +561,9 @@
     <div x-show.important="dialog === 'fortschreiben'" x-transition.opacity class="wp-overlay" @keydown.escape.window="dialog = null" @click.self="dialog = null">
         <form method="POST" action="{{ route('wp.fortschreiben', $wpPlan) }}" class="wp-dialog">
             @csrf
-            <div class="wp-dialog-head"><h3 class="text-lg font-bold">Für die nächste Woche fortschreiben</h3></div>
+            <div class="wp-dialog-head"><h3 class="text-lg font-bold" x-text="plan.wochen > 1 ? 'Für die nächsten ' + plan.wochen + ' Wochen fortschreiben' : 'Für die nächste Woche fortschreiben'"></h3></div>
             <div class="wp-dialog-body space-y-3">
-                <p class="text-sm text-gray-600">Legt eine Kopie mit allen Fächern, Aufgaben und täglichen Übungen an – eine Woche später. Arbeitsblätter und Häkchen werden nicht übernommen.</p>
+                <p class="text-sm text-gray-600">Legt eine Kopie mit allen Fächern, Aufgaben und täglichen Übungen an – direkt im Anschluss, <span x-text="plan.wochen > 1 ? plan.wochen + ' Wochen' : 'eine Woche'"></span> später. Eine Kalenderwoche im Namen („KW 48“) wird mitgezählt. Arbeitsblätter und Häkchen werden nicht übernommen.</p>
                 <template x-if="plan.ist_klassenplan && plan.kinderplaene.length">
                     <label class="wp-check"><input type="checkbox" name="mit_kinderplaenen" value="1" x-model="mitKinderplaenen"> Kinderpläne mit ihren individuellen Aufgaben übernehmen</label>
                 </template>
@@ -670,7 +676,7 @@
                     <template x-for="b in bibliothek.liste" :key="b.id">
                         <li class="flex items-start justify-between gap-2 rounded-xl border border-gray-200 px-3 py-2">
                             <div class="min-w-0">
-                                <p class="text-sm text-gray-800 whitespace-pre-line" x-text="b.aufgabe"></p>
+                                <p class="text-sm text-gray-800 whitespace-pre-line"><span x-show.important="b.symbol" class="mr-1" x-text="b.symbol"></span><span x-text="b.aufgabe"></span></p>
                                 <p class="text-xs text-gray-500" x-text="[b.fach, b.klassenstufe ? 'Klasse ' + b.klassenstufe : null, b.dauer, b.niveau ? niveauName(b.niveau) : null].filter(Boolean).join(' · ')"></p>
                             </div>
                             <button type="button" class="wp-btn wp-btn-primary wp-btn-sm" @click="bausteinEinfuegen(b)">Einfügen</button>

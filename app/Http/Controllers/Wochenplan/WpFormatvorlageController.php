@@ -165,6 +165,12 @@ class WpFormatvorlageController extends Controller
         ])->map(function ($data) {
             $aufgaben = collect($data['aufgaben'])->map(fn($text) => (object)[
                 'aufgabe' => $text,
+                // Beispiel für Aufgaben-Symbole
+                'symbol'  => match (true) {
+                    str_contains($text, 'lesen') => '📖',
+                    str_contains($text, 'Rechen') => '🔢',
+                    default => null,
+                },
                 'dauer'   => '',
             ]);
 

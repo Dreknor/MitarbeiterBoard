@@ -44,6 +44,16 @@
     if ($zeigeKontrolliert) { $breiten['kontrolliert'] = $prozent($breiteKontr, 9); }
     if ($zeigeUnterschrift) { $breiten['unterschrift'] = $prozent($breiteUnter, 9); }
     $breiten = array_merge(array_slice($breiten, 0, 1), ['aufgaben' => max(25.0, 100 - array_sum($breiten))], array_slice($breiten, 1));
+    // Fachname: das längste Wort muss in die Fach-Spalte passen (große Schrift, z. B. „Sachunterricht“ bei 16 pt)
+    $papierMm = ['a3' => [297, 420], 'a4' => [210, 297], 'a5' => [148, 210], 'letter' => [216, 279]][strtolower($config['papier']['groesse'] ?? 'a4')] ?? [210, 297];
+    $seiteMm = ($config['papier']['ausrichtung'] ?? 'portrait') === 'landscape' ? $papierMm[1] : $papierMm[0];
+    $fachBreiteMm = max(10, ($seiteMm - (float) $raender['links'] - (float) $raender['rechts']) * $breiten['fach'] / 100 - 3);
+    $fachPt = function (string $name) use ($basisPt, $fachBreiteMm): string {
+        $laengstes = max(array_map('mb_strlen', preg_split('/\s+/u', trim($name)) ?: ['']));
+        $passend = $laengstes > 0 ? floor($fachBreiteMm / ($laengstes * 0.53 * 0.3528) * 2) / 2 : $basisPt + 4;
+
+        return max(8, min($basisPt + 4, $passend)).'pt';
+    };
     $leer = '……';
 
     // ── Kopf ────────────────────────────────────────────────────────────────
@@ -53,6 +63,7 @@
     // ── Kleine Grafiken (Data-URI) ──────────────────────────────────────────
     $svg = fn (string $inhalt, int $w = 24, int $h = 24) => 'data:image/svg+xml;base64,' . base64_encode(
         '<svg xmlns="http://www.w3.org/2000/svg" width="'.$w.'" height="'.$h.'" viewBox="0 0 24 24">'.$inhalt.'</svg>');
+    $smileyPx = (int) round(max(18, $basisPt * 1.6));
     $haken = $svg('<polyline points="4,12 10,18 20,6" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>');
     $gesicht = fn (string $mund) => $svg('<circle cx="12" cy="12" r="10" fill="none" stroke="#000" stroke-width="1.4"/><circle cx="8.5" cy="9.5" r="1.2"/><circle cx="15.5" cy="9.5" r="1.2"/>'.$mund);
     $smileyGut  = $gesicht('<path d="M7 14.5 Q12 19 17 14.5" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"/>');
@@ -77,6 +88,9 @@
     }
     ksort($wochen);
     $wochen = array_values($wochen);
+    // Feiertage (z. B. Buß- und Bettag) sind schulfrei → im Raster ausgegraut und benannt
+    $feiertage = $plan->feiertage();
+    $istFeiertag = fn ($tag) => $tag !== null && isset($feiertage[$tag->toDateString()]);
     $wochentage = [1 => 'Montag', 2 => 'Dienstag', 3 => 'Mittwoch', 4 => 'Donnerstag', 5 => 'Freitag'];
     // Wie in der Papiervorlage: eine Spalte je Kürzel (✍ = Deutsch/Schreiben, 5+5 = Mathe). Übungen ohne
     // Kürzel bekommen es aus dem Text; Übungen mit gleichem Kürzel („Woche 1: …“, „Woche 2: …“) teilen sich die Spalte.
@@ -104,10 +118,7 @@
     <style>
         @page { margin: {{ $raender['oben'] }}mm {{ $raender['rechts'] }}mm {{ $raender['unten'] }}mm {{ $raender['links'] }}mm; }
         @font-face { font-family: 'OpenDyslexic'; src: url("{{ storage_path('fonts/OpenDyslexic-Regular.otf') }}") format('opentype'); }
-        @if(!empty($comicSans))
-            @font-face { font-family: 'WpComicSans'; font-style: normal; font-weight: normal; src: url("{{ $comicSans['normal'] }}") format('truetype'); }
-            @font-face { font-family: 'WpComicSans'; font-style: normal; font-weight: bold; src: url("{{ $comicSans['bold'] ?? $comicSans['normal'] }}") format('truetype'); }
-        @endif
+        @include('wochenplan.pdf._schriften')
         /* kein margin auf html – sonst ignoriert DomPDF den @page-Rand */
         body, body * { margin: 0; padding: 0; }
         body { font-family: {!! $schrift !!}; font-size: {{ $pt() }}; line-height: {{ $zeilenabstand }}; color: #000; }
@@ -151,6 +162,7 @@
         table.raster thead .ecke { border: 0; }
         table.raster .schattiert { background: #eeece1; }
         table.raster .fehlt { background: #d9d9d9; }
+        .feiertag { font-size: {{ $pt(-3, 5) }}; line-height: 1; color: #333; text-align: center; }
         table.liste-tage { width: 100%; border-collapse: collapse; }
         table.liste-tage th, table.liste-tage td { border: 1px solid #000; text-align: center; font-size: {{ $pt(-1.5) }}; padding: 0.4mm 1mm; height: 4.6mm; }
 
@@ -166,6 +178,7 @@
         .aufgabe-zeile { width: 100%; border-collapse: collapse; }
         .aufgabe-zeile td { vertical-align: top; padding: 0; }
         .aufgabe-zeile .nr { width: 6mm; white-space: nowrap; }
+        .aufgabe-zeile .sym { width: {{ round($basisPt * 0.62 + 2, 1) }}mm; white-space: nowrap; padding-right: 1mm; }
         .dauer { font-size: {{ $pt(-1.5) }}; color: #444; }
         .abhak { text-align: center; vertical-align: bottom !important; padding: 1mm 0.5mm {{ $abstandAufgaben / 2 + 0.8 }}mm 0.5mm; font-size: {{ $pt(-1.5) }}; }
 
@@ -191,7 +204,7 @@
 {{-- ══ Kopf ═══════════════════════════════════════════════════════════════ --}}
 {{-- wie in der Vorlage: Titel und Klasse zentriert in einer unterstrichenen Zeile --}}
 <div class="kopf">
-    <u>{{ $plan->isSchuelerplan() ? \Illuminate\Support\Str::before($plan->name, ' – ') : $plan->name }}@if(($kopf['zeige_zeitraum'] ?? true) && $plan->zeitraum) vom {{ $plan->zeitraum }}@endif</u>@if($klassenName && ($kopf['zeige_klasse'] ?? true))<span class="kopf-abstand">&nbsp;</span><u>{{ $klassenName }}</u>@endif
+    <u>{{ $plan->isSchuelerplan() ? \Illuminate\Support\Str::before($plan->name, ' – ') : $plan->name }}@if(($kopf['zeige_zeitraum'] ?? true) && $plan->zeitraum) vom {{ $plan->zeitraum }}@endif</u>@if($klassenName && ($kopf['zeige_klasse'] ?? true))<span class="kopf-abstand">&nbsp;</span><u>{!! str_replace(' ', '&nbsp;', e($klassenName)) !!}</u>@endif
 </div>
 @if($plan->isSchuelerplan() && $plan->schueler)
     <div class="name">Name: <span class="name-wert">{{ $plan->schueler->vorname }} {{ $plan->schueler->nachname }}</span></div>
@@ -247,9 +260,13 @@
                                     <tr>
                                         <td class="label">Woche {{ $w + 1 }}</td>
                                         @foreach($wochentage as $dow => $name)
-                                            @foreach($uebungen as $i => $uebung)
-                                                <td class="{{ isset($wochenTage[$dow]) ? ($i % 2 === 1 ? 'schattiert' : '') : 'fehlt' }}">&nbsp;</td>
-                                            @endforeach
+                                            @if($istFeiertag($wochenTage[$dow] ?? null))
+                                                <td colspan="{{ $n }}" class="fehlt feiertag">{{ $feiertage[$wochenTage[$dow]->toDateString()] }}</td>
+                                            @else
+                                                @foreach($uebungen as $i => $uebung)
+                                                    <td class="{{ isset($wochenTage[$dow]) ? ($i % 2 === 1 ? 'schattiert' : '') : 'fehlt' }}">&nbsp;</td>
+                                                @endforeach
+                                            @endif
                                         @endforeach
                                     </tr>
                                 @endforeach
@@ -268,7 +285,11 @@
                                 @foreach($tage as $tag)
                                     <tr>
                                         <td style="text-align:left;">{{ mb_substr($wochentage[$tag->dayOfWeekIso], 0, 2) }} {{ $tag->format('d.m.') }}</td>
-                                        @foreach($uebungen as $uebung)<td>&nbsp;</td>@endforeach
+                                        @if($istFeiertag($tag))
+                                            <td colspan="{{ $uebungen->count() }}" class="feiertag" style="background:#d9d9d9;">{{ $feiertage[$tag->toDateString()] }}</td>
+                                        @else
+                                            @foreach($uebungen as $uebung)<td>&nbsp;</td>@endforeach
+                                        @endif
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -281,7 +302,7 @@
                                     <tr>
                                         <th style="width: 25%;">Woche {{ $w + 1 }}</th>
                                         @foreach($wochentage as $dow => $name)
-                                            <th>{{ mb_substr($name, 0, 2) }}@isset($wochenTage[$dow]) {{ $wochenTage[$dow]->format('d.m.') }}@endisset</th>
+                                            <th>{{ mb_substr($name, 0, 2) }}@isset($wochenTage[$dow]) {{ $wochenTage[$dow]->format('d.m.') }}@endisset@if($istFeiertag($wochenTage[$dow] ?? null))<br><span class="feiertag">{{ $feiertage[$wochenTage[$dow]->toDateString()] }}</span>@endif</th>
                                         @endforeach
                                     </tr>
                                 </thead>
@@ -290,7 +311,8 @@
                                         <tr>
                                             <td style="text-align:left;">{!! $kuerzel($uebung, $i) !!}</td>
                                             @foreach($wochentage as $dow => $name)
-                                                <td class="{{ isset($wochenTage[$dow]) ? '' : 'fehlt' }}" style="{{ isset($wochenTage[$dow]) ? '' : 'background:#d9d9d9;' }}">&nbsp;</td>
+                                                @php $grau = ! isset($wochenTage[$dow]) || $istFeiertag($wochenTage[$dow]); @endphp
+                                                <td class="{{ $grau ? 'fehlt' : '' }}" style="{{ $grau ? 'background:#d9d9d9;' : '' }}">&nbsp;</td>
                                             @endforeach
                                         </tr>
                                     @endforeach
@@ -336,7 +358,7 @@
             {{-- Eine Zeile je Fach mit innerer Tabelle: DomPDF zerlegt rowspan-Zellen beim Seitenumbruch falsch --}}
             <tr class="fach-zeile">
                 <td class="fach rand-oben {{ $letztes ? 'rand-unten' : '' }}">
-                    @if($pf->display_name !== '')<div class="fach-name" @if(mb_strlen($pf->display_name) > 11 && ! str_contains($pf->display_name, ' ')) style="font-size: {{ $pt(1.5) }};" @endif>{!! \App\Models\Wochenplan\WpFach::zeichenAlsPdfHtml($pf->display_name, null, 18, false) !!}</div>@endif
+                    @if($pf->display_name !== '')<div class="fach-name" style="font-size: {{ $fachPt($pf->display_name) }};">{!! \App\Models\Wochenplan\WpFach::zeichenAlsPdfHtml($pf->display_name, null, 18, false) !!}</div>@endif
                     @if($pf->pdf_symbol_html)<div class="fach-symbol">{!! $pf->pdf_symbol_html !!}</div>@endif
                 </td>
                 <td colspan="{{ $spaltenGesamt - 1 }}" class="innen letzte rand-oben {{ $letztes ? 'rand-unten' : '' }}">
@@ -360,6 +382,9 @@
                                                     <td class="nr">*</td>
                                                 @elseif($nummerieren)
                                                     <td class="nr">{{ $nr }}.</td>
+                                                @endif
+                                                @if(! empty($aufgabe->symbol))
+                                                    <td class="sym">{!! \App\Models\Wochenplan\WpAufgabe::symbolAlsPdfHtml($aufgabe->symbol, (int) round($basisPt * 1.7)) !!}</td>
                                                 @endif
                                                 <td>
                                                     {!! nl2br(e($aufgabe->aufgabe)) !!}
@@ -396,9 +421,9 @@
             @if((int) $plan->selbsteinschaetzung === 2)
                 @for($i = 1; $i <= 10; $i++)<td style="width:10%;">{{ $i }}</td>@endfor
             @else
-                <td style="width:33.3%;"><img src="{{ $smileyGut }}" width="18" height="18" alt="gut"></td>
-                <td style="width:33.3%;"><img src="{{ $smileyOkay }}" width="18" height="18" alt="okay"></td>
-                <td style="width:33.3%;"><img src="{{ $smileySchw }}" width="18" height="18" alt="schwierig"></td>
+                <td style="width:33.3%;"><img src="{{ $smileyGut }}" width="{{ $smileyPx }}" height="{{ $smileyPx }}" alt="gut"></td>
+                <td style="width:33.3%;"><img src="{{ $smileyOkay }}" width="{{ $smileyPx }}" height="{{ $smileyPx }}" alt="okay"></td>
+                <td style="width:33.3%;"><img src="{{ $smileySchw }}" width="{{ $smileyPx }}" height="{{ $smileyPx }}" alt="schwierig"></td>
             @endif
         </tr>
     </table>
@@ -418,7 +443,7 @@
                 @foreach($eintrag->freiarbeit as $aufgabe)
                     <tr>
                         <td>
-                            @if($aufgabe->freiwillig)* @endif{!! nl2br(e($aufgabe->aufgabe)) !!}
+                            @if($aufgabe->freiwillig)* @endif{!! \App\Models\Wochenplan\WpAufgabe::symbolAlsPdfHtml($aufgabe->symbol ?? null, (int) round($basisPt * 1.5)) !!} {!! nl2br(e($aufgabe->aufgabe)) !!}
                             @include('wochenplan.pdf._link', ['aufgabe' => $aufgabe])
                         </td>
                         <td class="kasten">&nbsp;</td>

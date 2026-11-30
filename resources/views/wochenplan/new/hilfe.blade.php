@@ -29,6 +29,8 @@
                 <li>Aufgaben direkt im Fach eintragen. Zu jeder Aufgabe gibt es optional Dauer, Niveau (Basis, Standard, Erweitert) und einen Link – im PDF erscheint der Link als QR-Code.</li>
                 <li>Aufgaben können als <strong>freiwillig</strong> markiert werden – im PDF stehen sie mit * statt Nummer. <strong>Empfehlungen für die Freiarbeit</strong> erscheinen im PDF auf einer eigenen Seite, nach Fächern sortiert, und zählen nicht beim Abhaken je Kind.</li>
                 <li>„+ Freies Feld“ legt eine Zeile ohne Fach aus dem Katalog an – mit eigenem Namen und/oder Symbol (z. B. ⭐🎄🎁). Über ✎ am Fach lassen sich Name und Symbol jedes Fachs im Plan ändern.</li>
+                <li>Jede Aufgabe kann ein <strong>Symbol</strong> bekommen (z. B. ✏️ schreiben, 📖 lesen, ✂️ ausschneiden, 👥 mit Partner) – hilfreich für Kinder, die noch nicht sicher lesen. Es steht im PDF als Zeichnung vor der Aufgabe.</li>
+                <li>Für Klasse 1 und 2 gibt es die Formatvorlage <strong>„Schulanfang“</strong>: Schulausgangsschrift, 16 pt, weite Zeilen und viel Platz je Aufgabe. Die Schriftdatei stellt die Schule bereit; fehlt sie, wird serifenlos gedruckt.</li>
                 <li>Tägliche Übungen bekommen ein Kürzel (z. B. ✍ oder 5+5). Es steht im PDF im Wochenraster als Spaltenkopf je Wochentag.</li>
                 <li>Fächer und Aufgaben lassen sich am Griff ⠿ verschieben, Aufgaben auch in ein anderes Fach.</li>
                 <li>Alles wird sofort gespeichert. Arbeiten zwei Personen gleichzeitig am selben Plan, erscheint ein Hinweis und der aktuelle Stand wird geladen – nichts wird still überschrieben.</li>
@@ -47,7 +49,7 @@
             <p>Unter „Fortschritt“ haken Sie pro Kind und Aufgabe ab: ein Klick schaltet offen → teilweise → erledigt → offen. Mit gedrückter Umschalt- oder Strg-Taste wählen Sie mehrere Zellen aus und setzen sie gemeinsam; „alle erledigt“ gibt es pro Aufgabe. Zu jedem Eintrag kann eine kurze Notiz gespeichert werden, sie ist nur für Pädagog:innen sichtbar.</p>
 
             <h2>Nächste Woche</h2>
-            <p>„Nächste Woche“ legt eine Kopie für die Folgewoche an – auf Wunsch mit allen Kinderplänen und ihren individuellen Aufgaben. Arbeitsblätter und Häkchen werden nicht übernommen.</p>
+            <p>„Nächste Woche“ legt eine Kopie direkt im Anschluss an – bei einem Zweiwochenplan also zwei Wochen später –, auf Wunsch mit allen Kinderplänen und ihren individuellen Aufgaben. Eine Kalenderwoche im Namen („KW 48“) und eine Plan-Nummer („3. Wochenplan“) werden mitgezählt. Arbeitsblätter und Häkchen werden nicht übernommen. Gesetzliche Feiertage (z. B. Buß- und Bettag) erscheinen im Raster der täglichen Übungen grau und benannt.</p>
 
             <h2>Vorlagen und Aufgaben-Bibliothek</h2>
             <ul>
