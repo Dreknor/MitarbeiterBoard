@@ -282,6 +282,45 @@ class WochenplanService
         return $neu;
     }
 
+    /** Anzahl der Kalenderwochen, die ein Zeitraum berührt (mindestens 1). */
+    public static function wochenAnzahl(?Carbon $von, ?Carbon $bis): int
+    {
+        if (! $von || ! $bis || $bis->lt($von)) {
+            return 1;
+        }
+
+        return max(1, intdiv((int) $von->copy()->startOfWeek()->diffInDays($bis->copy()->startOfWeek(), true), 7) + 1);
+    }
+
+    /**
+     * Name für den fortgeschriebenen Plan: „KW 48“ → „KW 49“ (auch „KW 48/49“, „Kw.48“ und über den
+     * Jahreswechsel), „3. Wochenplan“ → „4. Wochenplan“. Alles andere bleibt unverändert.
+     */
+    public static function nameFortschreiben(string $name, ?Carbon $alterStart, int $wochen): string
+    {
+        $jahr = (int) ($alterStart ?? now())->isoWeekYear;
+        $kw = function (string $nummer) use ($jahr, $wochen): string {
+            $n = (int) $nummer;
+            if ($n < 1 || $n > 53) {
+                return $nummer;
+            }
+
+            return (string) Carbon::now()->setISODate($jahr, $n, 1)->addWeeks($wochen)->isoWeek;
+        };
+
+        $name = preg_replace_callback(
+            '/\b(KW\.?)(\s*)(\d{1,2})(?:(\s*[\/–-]\s*)(\d{1,2}))?\b/iu',
+            fn ($m) => $m[1].$m[2].$kw($m[3]).(isset($m[5]) && $m[5] !== '' ? $m[4].$kw($m[5]) : ''),
+            $name
+        ) ?? $name;
+
+        return preg_replace_callback(
+            '/^(\s*)(\d{1,3})(\.\s*(?:Wochen|Arbeits)[- ]?plan)/iu',
+            fn ($m) => $m[1].((int) $m[2] + 1).$m[3],
+            $name
+        ) ?? $name;
+    }
+
     /** Speichert einen Plan als Vorlage (ohne Klasse und Kind). */
     public function alsVorlageSpeichern(WpPlan $plan, string $name, User $user): WpPlan
     {
@@ -337,16 +376,19 @@ class WochenplanService
     }
 
     /**
-     * „Nächste Woche fortschreiben“: Kopie mit um eine Woche verschobenem Zeitraum,
-     * optional mit allen Kinderplänen (inkl. ihrer individuellen Aufgaben).
+     * „Nächste Woche fortschreiben“: Kopie direkt im Anschluss – um so viele Wochen verschoben,
+     * wie der Plan umfasst (Zweiwochenplan → zwei Wochen) –, optional mit allen Kinderplänen
+     * (inkl. ihrer individuellen Aufgaben). Kalenderwoche und Plan-Nummer im Namen werden mitgezählt.
      */
     public function fortschreiben(WpPlan $plan, bool $mitKinderplaenen, User $user): WpPlan
     {
         return DB::transaction(function () use ($plan, $mitKinderplaenen, $user) {
             $zuordnung = [];
+            $wochen = self::wochenAnzahl($plan->gueltig_von, $plan->gueltig_bis);
             $neu = $this->duplizieren($plan, [
-                'gueltig_von' => $plan->gueltig_von->copy()->addWeek(),
-                'gueltig_bis' => $plan->gueltig_bis->copy()->addWeek(),
+                'gueltig_von' => $plan->gueltig_von->copy()->addWeeks($wochen),
+                'gueltig_bis' => $plan->gueltig_bis->copy()->addWeeks($wochen),
+                'name' => self::nameFortschreiben($plan->name, $plan->gueltig_von, $wochen),
             ], $user, $zuordnung);
 
             if ($plan->isKlassenplan() && $mitKinderplaenen) {
@@ -472,6 +514,7 @@ class WochenplanService
     {
         $aufgabe = $planFach->aufgaben()->create([
             'aufgabe' => trim($daten['aufgabe']),
+            'symbol' => WpAufgabe::symbolBereinigen($daten['symbol'] ?? null),
             'dauer' => $daten['dauer'] ?? null,
             'niveau' => $daten['niveau'] ?? null,
             'link' => $daten['link'] ?? null,
@@ -487,9 +530,12 @@ class WochenplanService
 
     public function aufgabeAendern(WpAufgabe $aufgabe, array $daten): WpAufgabe
     {
-        $felder = array_intersect_key($daten, array_flip(['aufgabe', 'dauer', 'niveau', 'link', 'freiwillig', 'freiarbeit']));
+        $felder = array_intersect_key($daten, array_flip(['aufgabe', 'symbol', 'dauer', 'niveau', 'link', 'freiwillig', 'freiarbeit']));
         if (isset($felder['aufgabe'])) {
             $felder['aufgabe'] = trim($felder['aufgabe']);
+        }
+        if (array_key_exists('symbol', $felder)) {
+            $felder['symbol'] = WpAufgabe::symbolBereinigen($felder['symbol']);
         }
         $aufgabe->fill($felder);
 
@@ -711,6 +757,7 @@ class WochenplanService
                     $ka = $kindAufgaben->firstWhere('synced_from_id', $ea->id);
                     $werte = [
                         'aufgabe' => $ea->aufgabe,
+                        'symbol' => $ea->symbol,
                         'dauer' => $ea->dauer,
                         'niveau' => $ea->niveau,
                         'link' => $ea->link,
@@ -754,6 +801,7 @@ class WochenplanService
     private function unterscheidet(WpAufgabe $a, WpAufgabe $b): bool
     {
         return $a->aufgabe !== $b->aufgabe
+            || (string) $a->symbol !== (string) $b->symbol
             || (string) $a->dauer !== (string) $b->dauer
             || (int) $a->niveau !== (int) $b->niveau
             || (string) $a->link !== (string) $b->link
@@ -828,6 +876,7 @@ class WochenplanService
             'gueltig_von' => $plan->gueltig_von?->toDateString(),
             'gueltig_bis' => $plan->gueltig_bis?->toDateString(),
             'zeitraum' => $plan->zeitraum,
+            'wochen' => self::wochenAnzahl($plan->gueltig_von, $plan->gueltig_bis),
             'klasse_id' => $plan->klasse_id,
             'klasse' => $plan->klasse?->name ?? $plan->schueler?->klasse?->name,
             'schueler' => $plan->schueler ? [
@@ -879,6 +928,7 @@ class WochenplanService
             'id' => $a->id,
             'wp_plan_fach_id' => $a->wp_plan_fach_id,
             'aufgabe' => $a->aufgabe,
+            'symbol' => $a->symbol,
             'dauer' => $a->dauer,
             'niveau' => $a->niveau,
             'link' => $a->link,

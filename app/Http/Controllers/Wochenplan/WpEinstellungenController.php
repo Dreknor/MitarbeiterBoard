@@ -8,6 +8,10 @@ use App\Models\Schueler;
 use App\Models\Setting;
 use App\Models\Wochenplan\WpPlan;
 use App\Services\Wochenplan\WpAblageService;
+use App\Services\Wochenplan\WpPdfService;
+use App\Services\Wochenplan\WpSchulschriftService;
+use Barryvdh\DomPDF\Facade\Pdf;
+use RuntimeException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -23,7 +27,7 @@ class WpEinstellungenController extends Controller
 
     public const TEXTE = ['wochenplan_nextcloud_basisordner', 'wochenplan_ordner_vorlage', 'wochenplan_datei_vorlage', 'wochenplan_kinderplan_vorlage'];
 
-    public function __construct(private WpAblageService $ablage)
+    public function __construct(private WpAblageService $ablage, private WpSchulschriftService $schulschrift)
     {
     }
 
@@ -40,6 +44,7 @@ class WpEinstellungenController extends Controller
                 'wochenplan_datei_vorlage' => $vorlagen['datei'],
                 'wochenplan_kinderplan_vorlage' => $vorlagen['kinderplan'],
             ],
+            'schulschrift' => $this->schulschrift->stand(),
             'konfiguriert' => (bool) (config('nextcloud.wochenplan.url') && config('nextcloud.wochenplan.username')),
             'platzhalter' => WpAblageService::PLATZHALTER,
             'platzhalterKind' => WpAblageService::PLATZHALTER_KIND,
@@ -136,6 +141,68 @@ class WpEinstellungenController extends Controller
             'type' => 'success',
             'Meldung' => $anzahl.' Pläne werden in den nächsten Minuten neu abgelegt.',
         ]);
+    }
+
+    // ─── Schulausgangsschrift ────────────────────────────────────────────────
+
+    /** Freie „Playwrite DE SAS“ (OFL) laden. */
+    public function schulschriftLaden()
+    {
+        try {
+            $name = $this->schulschrift->laden();
+        } catch (RuntimeException $e) {
+            return redirect()->route('wp.einstellungen')->with(['type' => 'danger', 'Meldung' => $e->getMessage()]);
+        }
+
+        return redirect()->route('wp.einstellungen')->with(['type' => 'success', 'Meldung' => '„'.$name.'“ ist installiert.']);
+    }
+
+    /** Eigene, lizenzierte Schulausgangsschrift hochladen. */
+    public function schulschriftHochladen(Request $request)
+    {
+        $request->validate([
+            'schrift' => 'required|file|max:'.WpSchulschriftService::MAX_KB,
+            'schrift_fett' => 'nullable|file|max:'.WpSchulschriftService::MAX_KB,
+            'lizenz' => 'accepted',
+        ], [
+            'schrift.required' => 'Bitte eine Schriftdatei (.ttf) auswählen.',
+            'lizenz.accepted' => 'Bitte bestätigen, dass die Schule die Schrift so verwenden darf.',
+        ]);
+        foreach (['schrift', 'schrift_fett'] as $feld) {
+            if ($request->file($feld) && strtolower($request->file($feld)->getClientOriginalExtension()) !== 'ttf') {
+                throw ValidationException::withMessages([$feld => 'Bitte eine TrueType-Schrift (.ttf) hochladen.']);
+            }
+        }
+
+        try {
+            $name = $this->schulschrift->hochladen($request->file('schrift'), $request->file('schrift_fett'));
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['schrift' => $e->getMessage()]);
+        }
+
+        return redirect()->route('wp.einstellungen')->with(['type' => 'success', 'Meldung' => '„'.$name.'“ ist installiert.']);
+    }
+
+    public function schulschriftEntfernen()
+    {
+        $this->schulschrift->entfernen();
+
+        return redirect()->route('wp.einstellungen')->with(['type' => 'success', 'Meldung' => 'Die Schulausgangsschrift wurde entfernt – Pläne werden wieder serifenlos gedruckt.']);
+    }
+
+    /** Kurzes Probe-PDF mit der installierten Schrift. */
+    public function schulschriftProbe(WpPdfService $pdfService)
+    {
+        $dateien = $pdfService->schulschriftPfade();
+        abort_unless($dateien, 404, 'Es ist keine Schulausgangsschrift installiert.');
+
+        $pdf = Pdf::loadView('wochenplan.pdf.schulschrift_probe', [
+            'schulschrift' => $dateien,
+            'name' => $this->schulschrift->stand()['name'],
+        ]);
+        $pdfService->optionenSetzen($pdf->getDomPDF(), [$dateien]);
+
+        return $pdf->stream('Schulausgangsschrift-Probe.pdf');
     }
 
     private function vorlagenPruefen(array $daten): void

@@ -35,37 +35,24 @@ class WpPdfService
         $papierAusrichtung = $config['papier']['ausrichtung'] ?? 'portrait';
 
         $comicSans = $this->comicSansPfade();
+        $schulschrift = $this->schulschriftPfade();
         $pdf = Pdf::loadView($template, [
             'plan'          => $plan,
             'formatvorlage' => $formatvorlage,
             'config'        => $config,
-            'schriftCss'    => $this->schriftCss($formatvorlage->schriftart, $comicSans !== null),
+            'schriftCss'    => $this->schriftCss($formatvorlage->schriftart, $comicSans !== null, $schulschrift !== null),
             'comicSans'     => $comicSans,
+            'schulschrift'  => $schulschrift,
         ]);
 
         $pdf->setPaper($papierGroesse, $papierAusrichtung);
 
         $dompdf = $pdf->getDomPDF();
-        $dompdf->set_option('defaultPaperSize', 'A4');
-        // Lokale Fonts über Dateipfad laden erlauben (isRemoteEnabled ermöglicht file://-Zugriff)
-        $dompdf->set_option('isRemoteEnabled', true);
-        // Symbole, Smileys und QR-Codes kommen als Data-URI – config/dompdf.php erlaubt data:// nicht
-        $dompdf->set_option('allowedProtocols', [
-            'data://' => ['rules' => []],
-            'file://' => ['rules' => []],
-            'http://' => ['rules' => []],
-            'https://' => ['rules' => []],
-        ]);
+        $this->optionenSetzen($dompdf, array_filter([$comicSans, $schulschrift]));
 
         // NotoSansSymbols2 für Emoji/Symbol-Rendering registrieren
         $fontMetrics = $dompdf->getFontMetrics();
 
-        // Comic Sans (Microsoft-Schrift, nicht im Repository): nur wenn die Schule comic.ttf/comicbd.ttf
-        // in den Schriftordner der Arbeitsblätter gelegt hat (php artisan arbeitsblaetter:schriften --von=…)
-        if ($comicSans !== null) {
-            // eingebunden per @font-face im Template; der Ordner darf außerhalb des Projekts liegen
-            $dompdf->set_option('chroot', array_values(array_filter([realpath(base_path()), realpath(dirname($comicSans['normal']))])));
-        }
         $fontPath = storage_path('fonts/NotoSansSymbols2-Regular.ttf');
         if (file_exists($fontPath)) {
             $fontMetrics->registerFont(
@@ -86,6 +73,33 @@ class WpPdfService
         return $pdf;
     }
 
+    /**
+     * DomPDF-Optionen für Wochenplan-PDFs in **einem** Aufruf: `set_option()` klont die Optionen jedes Mal,
+     * und die file://-Prüfregel hängt am Objekt, in dem `allowedProtocols` gesetzt wurde – ein später
+     * gesetzter `chroot` (Schriftordner der Schule) käme bei ihr nie an, @font-face würde abgelehnt.
+     *
+     * @param  array<int, array{normal:string, bold:?string}>  $eigeneSchriften  Comic Sans / Schulausgangsschrift
+     */
+    public function optionenSetzen(\Dompdf\Dompdf $dompdf, array $eigeneSchriften = []): void
+    {
+        $ordner = array_map(fn ($s) => realpath(dirname($s['normal'])), $eigeneSchriften);
+
+        $dompdf->set_options([
+            'defaultPaperSize' => 'A4',
+            // Lokale Fonts über Dateipfad laden erlauben (isRemoteEnabled ermöglicht file://-Zugriff)
+            'isRemoteEnabled' => true,
+            // erst chroot (der Schriftordner darf außerhalb des Projekts liegen), dann die Protokolle
+            'chroot' => array_values(array_unique(array_filter([realpath(base_path()), ...$ordner]))),
+            // Symbole, Smileys und QR-Codes kommen als Data-URI – config/dompdf.php erlaubt data:// nicht
+            'allowedProtocols' => [
+                'data://' => ['rules' => []],
+                'file://' => ['rules' => []],
+                'http://' => ['rules' => []],
+                'https://' => ['rules' => []],
+            ],
+        ]);
+    }
+
     /** @return array{normal:string, bold:?string}|null */
     public function comicSansPfade(): ?array
     {
@@ -100,14 +114,40 @@ class WpPdfService
     }
 
     /**
-     * CSS-Schriftfamilie für DomPDF. DomPDF kennt nur eingebettete bzw. registrierte Schriften –
-     * fehlt Comic Sans, wird serifenlos gesetzt statt auf Times zurückzufallen.
+     * Schulausgangsschrift (lizenzpflichtig, nicht im Repository): nur wenn die Schule die Datei aus
+     * config('wochenplan.schulschrift') in den Schriftordner gelegt hat.
+     *
+     * @return array{normal:string, bold:?string}|null
      */
-    public function schriftCss(?string $schriftart, bool $comicSansVorhanden): string
+    public function schulschriftPfade(): ?array
+    {
+        $ordner = str_replace('\\', '/', rtrim((string) config('arbeitsblaetter.schriften_pfad'), '/\\'));
+        $normal = $ordner.'/'.config('wochenplan.schulschrift.normal', 'schulausgangsschrift.ttf');
+        if ($ordner === '' || ! is_file($normal)) {
+            return null;
+        }
+        $bold = $ordner.'/'.config('wochenplan.schulschrift.fett', 'schulausgangsschrift-fett.ttf');
+
+        return ['normal' => $normal, 'bold' => is_file($bold) ? $bold : null];
+    }
+
+    public static function istSchulschrift(?string $schriftart): bool
+    {
+        return stripos((string) $schriftart, 'schulausgang') !== false;
+    }
+
+    /**
+     * CSS-Schriftfamilie für DomPDF. DomPDF kennt nur eingebettete bzw. registrierte Schriften –
+     * fehlt Comic Sans oder die Schulausgangsschrift, wird serifenlos gesetzt statt auf Times zurückzufallen.
+     */
+    public function schriftCss(?string $schriftart, bool $comicSansVorhanden, bool $schulschriftVorhanden = false): string
     {
         $schriftart = trim((string) $schriftart);
         if ($schriftart === '') {
             return 'Helvetica, Arial, sans-serif';
+        }
+        if (self::istSchulschrift($schriftart)) {
+            return $schulschriftVorhanden ? "'WpSchulschrift', Helvetica, sans-serif" : 'Helvetica, Arial, sans-serif';
         }
         if (stripos($schriftart, 'comic') !== false) {
             return $comicSansVorhanden ? "'WpComicSans', Helvetica, sans-serif" : 'Helvetica, Arial, sans-serif';

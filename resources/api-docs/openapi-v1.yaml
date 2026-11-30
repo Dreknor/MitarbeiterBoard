@@ -3214,6 +3214,7 @@ components:
       properties:
         id: { type: integer }
         text: { type: string }
+        symbol: { type: string, nullable: true, description: 'Optionales Symbol vor der Aufgabe (Emoji/Zeichen, z. B. ✏️ schreiben, 📖 lesen)' }
         duration: { type: string, nullable: true }
         level: { type: integer, nullable: true, description: '1 Basis, 2 Standard, 3 Erweitert' }
         link: { type: string, nullable: true }

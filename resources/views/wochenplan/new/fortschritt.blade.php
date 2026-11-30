@@ -49,7 +49,7 @@
                         <th class="text-left">Stand</th>
                         <template x-for="(s, i) in matrix.spalten" :key="s.id">
                             <th class="text-center" :title="s.fach + ': ' + s.aufgabe">
-                                <div class="wp-matrix-kopf mx-auto" x-text="s.aufgabe"></div>
+                                <div class="wp-matrix-kopf mx-auto" x-text="(s.symbol ? s.symbol + ' ' : '') + s.aufgabe"></div>
                                 <div class="mt-1 text-[10px] font-normal text-gray-400" x-text="s.fach"></div>
                                 <button type="button" class="mt-1 text-[10px] font-semibold text-emerald-700 hover:underline" @click="alleErledigt(i)" title="Für alle Kinder erledigt">alle ✓</button>
                             </th>

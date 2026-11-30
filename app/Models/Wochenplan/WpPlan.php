@@ -198,6 +198,32 @@ class WpPlan extends Model
         return $this->gueltig_von->format('d.m.').' - '.$this->gueltig_bis->format('d.m.Y');
     }
 
+    /**
+     * Gesetzliche Feiertage (Bundesland aus den Einstellungen) an Wochentagen im Gültigkeitszeitraum –
+     * im Wochenraster der täglichen Übungen ausgegraut.
+     *
+     * @return array<string, string> Y-m-d → Bezeichnung
+     */
+    public function feiertage(): array
+    {
+        if (! $this->gueltig_von || ! $this->gueltig_bis || $this->gueltig_bis->lt($this->gueltig_von)) {
+            return [];
+        }
+
+        $tage = [];
+        for ($jahr = $this->gueltig_von->year; $jahr <= $this->gueltig_bis->year; $jahr++) {
+            foreach (\App\Support\Feiertage::fuerJahr($jahr) as $feiertag) {
+                $datum = $feiertag['date'];
+                if ($datum >= $this->gueltig_von->toDateString() && $datum <= $this->gueltig_bis->toDateString()
+                    && \Carbon\Carbon::parse($datum)->isWeekday()) {
+                    $tage[$datum] = $feiertag['title'];
+                }
+            }
+        }
+
+        return $tage;
+    }
+
     // ─── Helper ───────────────────────────────────────────────────────────────
 
     public function isKlassenplan(): bool

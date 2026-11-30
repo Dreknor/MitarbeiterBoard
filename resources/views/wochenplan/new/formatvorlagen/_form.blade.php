@@ -91,7 +91,11 @@
                 <option value="'Times New Roman', serif"     {{ old('schriftart', $fv?->schriftart) === "'Times New Roman', serif"     ? 'selected' : '' }}>Times New Roman</option>
                 <option value="'Courier New', monospace"     {{ old('schriftart', $fv?->schriftart) === "'Courier New', monospace"     ? 'selected' : '' }}>Courier New</option>
                 <option value="OpenDyslexic"                 {{ old('schriftart', $fv?->schriftart) === 'OpenDyslexic'                 ? 'selected' : '' }}>OpenDyslexic (Legasthenie-Unterstützung)</option>
+                <option value="Schulausgangsschrift"         {{ old('schriftart', $fv?->schriftart) === 'Schulausgangsschrift'         ? 'selected' : '' }}>Schulausgangsschrift (SAS)</option>
             </select>
+            @unless(app(\App\Services\Wochenplan\WpPdfService::class)->schulschriftPfade())
+                <p class="text-xs text-gray-400 mt-1">Schulausgangsschrift: noch nicht installiert – bis dahin wird serifenlos gedruckt.@can('edit settings') <a href="{{ route('wp.einstellungen') }}#schulschrift" class="underline">Jetzt installieren</a>@endcan</p>
+            @endunless
         </div>
         <div>
             <label class="block text-xs font-medium text-gray-700 mb-1">Zeilenabstand</label>
