@@ -394,9 +394,15 @@ class RoomController extends Controller
             $collision = $room->hasBookingCollision($start, $end, $weekday, $bookingDate, $week, $excludeId);
 
             if ($collision) {
+                // Schnellbuchung aus der Raumsuche: Rückfrage/Hinweis auf der Raumseite zeigen,
+                // dort gibt es den Dialog zum Überschreiben wiederkehrender Termine.
+                $ziel = $request->boolean('schnellbuchung')
+                    ? redirect()->to(url('rooms/rooms/'.$room->id.'/'.($week ?? app(KalenderRaumService::class)->wochenTyp($bookingDate) ?? 'A').'/'.$bookingDate->toDateString()))
+                    : redirect()->back();
+
                 if ($collision->is_recurring) {
                     // Erste Kollision mit wiederkehrendem Termin → Bestätigung anfordern
-                    return redirect()->back()->withInput()->with([
+                    return $ziel->withInput()->with([
                         'type' => 'warning',
                         'Meldung' => 'Raum ist am ' . $bookingDate->format('d.m.Y')
                             . ' durch den wiederkehrenden Termin „' . $collision->name . '" belegt.',
@@ -405,7 +411,7 @@ class RoomController extends Controller
                         'colliding_booking_name' => $collision->name,
                     ]);
                 }
-                return redirect()->back()->withInput()->with([
+                return $ziel->withInput()->with([
                     'type' => 'warning',
                     'Meldung'=> 'Raum ist bereits am ' . $bookingDate->format('d.m.Y') . ' belegt.',
                 ]);
@@ -427,7 +433,9 @@ class RoomController extends Controller
 
             return redirect()->back()->with([
                 'type' => 'success',
-                'Meldung'=> 'Einzeltermin für ' . $bookingDate->format('d.m.Y') . ' gebucht',
+                'Meldung'=> $request->boolean('schnellbuchung')
+                    ? $room->name . ' ist für „' . $request->name . '" am ' . $bookingDate->format('d.m.Y') . ' von ' . $start->format('H:i') . ' bis ' . $end->format('H:i') . ' Uhr gebucht.'
+                    : 'Einzeltermin für ' . $bookingDate->format('d.m.Y') . ' gebucht',
             ]);
         }
 
