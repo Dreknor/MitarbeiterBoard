@@ -156,7 +156,7 @@ class GrundschulPraxisTest extends TestCase
 
         $html = $this->pdfHtml($plan->fresh());
         // Symbol als Strichzeichnung in eigener Zelle zwischen Nummer und Text, kein rohes Emoji
-        $this->assertMatchesRegularExpression('/class="nr">1\.<\/td>\s*<td class="sym"><img src="data:image\/svg\+xml;base64,[^"]+"[^>]*><\/td>\s*<td>\s*Erste Aufgabe/', $html);
+        $this->assertMatchesRegularExpression('/class="nr">1\.<\/td>\s*<td class="sym">&nbsp;<img src="data:image\/svg\+xml;base64,[^"]+"[^>]*><\/td>\s*<td>\s*Erste Aufgabe/', $html);
         $this->assertMatchesRegularExpression('/class="nr">2\.<\/td>\s*<td>\s*Zweite Aufgabe/', $html);
         $this->assertStringNotContainsString('✏', $html);
 
@@ -210,7 +210,8 @@ class GrundschulPraxisTest extends TestCase
         // mit Schriftdatei der Schule: eingebettet (hier eine beliebige TrueType-Schrift als Ersatz)
         $ordner = sys_get_temp_dir().'/wp-schriften-'.uniqid();
         File::ensureDirectoryExists($ordner);
-        File::copy(base_path('vendor/dompdf/dompdf/lib/fonts/DejaVuSans.ttf'), $ordner.'/schulausgangsschrift.ttf');
+        // DejaVu Serif kommt sonst in keinem Wochenplan vor – so lässt sich die Einbettung nachweisen
+        File::copy(base_path('vendor/dompdf/dompdf/lib/fonts/DejaVuSerif.ttf'), $ordner.'/schulausgangsschrift.ttf');
         config(['arbeitsblaetter.schriften_pfad' => $ordner]);
 
         try {
@@ -224,7 +225,10 @@ class GrundschulPraxisTest extends TestCase
             $this->assertStringContainsString("font-family: 'WpSchulschrift'", $html);
             $this->assertStringContainsString('font-size: 16pt', $html);
 
-            $this->assertStringStartsWith('%PDF', $pdfService->generate($plan->fresh())->output());
+            $pdf = $pdfService->generate($plan->fresh())->output();
+            $this->assertStringStartsWith('%PDF', $pdf);
+            // wirklich eingebettet (chroot muss den Schriftordner erlauben)
+            $this->assertStringContainsString('DejaVuSerif', $pdf);
         } finally {
             File::deleteDirectory($ordner);
         }

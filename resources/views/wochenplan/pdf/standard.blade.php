@@ -178,7 +178,7 @@
         .aufgabe-zeile { width: 100%; border-collapse: collapse; }
         .aufgabe-zeile td { vertical-align: top; padding: 0; }
         .aufgabe-zeile .nr { width: 6mm; white-space: nowrap; }
-        .aufgabe-zeile .sym { width: {{ round($basisPt * 0.62 + 2, 1) }}mm; white-space: nowrap; padding-right: 1mm; }
+        .aufgabe-zeile .sym { width: {{ round($basisPt * 0.75 + 2, 1) }}mm; white-space: nowrap; padding-right: 1mm; }
         .dauer { font-size: {{ $pt(-1.5) }}; color: #444; }
         .abhak { text-align: center; vertical-align: bottom !important; padding: 1mm 0.5mm {{ $abstandAufgaben / 2 + 0.8 }}mm 0.5mm; font-size: {{ $pt(-1.5) }}; }
 
@@ -384,7 +384,8 @@
                                                     <td class="nr">{{ $nr }}.</td>
                                                 @endif
                                                 @if(! empty($aufgabe->symbol))
-                                                    <td class="sym">{!! \App\Models\Wochenplan\WpAufgabe::symbolAlsPdfHtml($aufgabe->symbol, (int) round($basisPt * 1.7)) !!}</td>
+                                                    {{-- das Leerzeichen gibt der Zelle die Zeilenhöhe der Schrift, sonst sitzt das Symbol bei hohen Schriften (SAS) über der Zeile --}}
+                                                    <td class="sym">&nbsp;{!! \App\Models\Wochenplan\WpAufgabe::symbolAlsPdfHtml($aufgabe->symbol, (int) round($basisPt * 1.7)) !!}</td>
                                                 @endif
                                                 <td>
                                                     {!! nl2br(e($aufgabe->aufgabe)) !!}

@@ -589,6 +589,10 @@ Route::group([
                         Route::post('/', [WpEinstellungenController::class, 'update'])->name('einstellungen.update');
                         Route::post('/vorschau', [WpEinstellungenController::class, 'vorschau'])->name('einstellungen.vorschau');
                         Route::post('/neu-ablegen', [WpEinstellungenController::class, 'neuAblegen'])->name('einstellungen.neu-ablegen');
+                        Route::post('/schulschrift/laden', [WpEinstellungenController::class, 'schulschriftLaden'])->name('einstellungen.schulschrift.laden');
+                        Route::post('/schulschrift', [WpEinstellungenController::class, 'schulschriftHochladen'])->name('einstellungen.schulschrift.hochladen');
+                        Route::delete('/schulschrift', [WpEinstellungenController::class, 'schulschriftEntfernen'])->name('einstellungen.schulschrift.entfernen');
+                        Route::get('/schulschrift/probe', [WpEinstellungenController::class, 'schulschriftProbe'])->name('einstellungen.schulschrift.probe');
                     });
 
                     // Fächer-Katalog (manage wochenplan-faecher)

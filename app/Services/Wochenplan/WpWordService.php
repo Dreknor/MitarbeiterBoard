@@ -635,7 +635,7 @@ class WpWordService
 
         return match (true) {
             $schriftart === '' => 'Arial',
-            WpPdfService::istSchulschrift($schriftart) => (string) config('wochenplan.schulschrift.word_name', 'Schulausgangsschrift'),
+            WpPdfService::istSchulschrift($schriftart) => app(WpSchulschriftService::class)->wordName(),
             default => trim(explode(',', $schriftart)[0], " '\"") ?: 'Arial',
         };
     }

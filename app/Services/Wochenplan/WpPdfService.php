@@ -48,28 +48,11 @@ class WpPdfService
         $pdf->setPaper($papierGroesse, $papierAusrichtung);
 
         $dompdf = $pdf->getDomPDF();
-        $dompdf->set_option('defaultPaperSize', 'A4');
-        // Lokale Fonts über Dateipfad laden erlauben (isRemoteEnabled ermöglicht file://-Zugriff)
-        $dompdf->set_option('isRemoteEnabled', true);
-        // Symbole, Smileys und QR-Codes kommen als Data-URI – config/dompdf.php erlaubt data:// nicht
-        $dompdf->set_option('allowedProtocols', [
-            'data://' => ['rules' => []],
-            'file://' => ['rules' => []],
-            'http://' => ['rules' => []],
-            'https://' => ['rules' => []],
-        ]);
+        $this->optionenSetzen($dompdf, array_filter([$comicSans, $schulschrift]));
 
         // NotoSansSymbols2 für Emoji/Symbol-Rendering registrieren
         $fontMetrics = $dompdf->getFontMetrics();
 
-        // Comic Sans (Microsoft-Schrift, nicht im Repository): nur wenn die Schule comic.ttf/comicbd.ttf
-        // in den Schriftordner der Arbeitsblätter gelegt hat (php artisan arbeitsblaetter:schriften --von=…)
-        $eigene = array_filter([$comicSans, $schulschrift]);
-        if ($eigene !== []) {
-            // eingebunden per @font-face im Template; der Ordner darf außerhalb des Projekts liegen
-            $ordner = array_map(fn ($s) => realpath(dirname($s['normal'])), $eigene);
-            $dompdf->set_option('chroot', array_values(array_unique(array_filter([realpath(base_path()), ...$ordner]))));
-        }
         $fontPath = storage_path('fonts/NotoSansSymbols2-Regular.ttf');
         if (file_exists($fontPath)) {
             $fontMetrics->registerFont(
@@ -88,6 +71,33 @@ class WpPdfService
         }
 
         return $pdf;
+    }
+
+    /**
+     * DomPDF-Optionen für Wochenplan-PDFs in **einem** Aufruf: `set_option()` klont die Optionen jedes Mal,
+     * und die file://-Prüfregel hängt am Objekt, in dem `allowedProtocols` gesetzt wurde – ein später
+     * gesetzter `chroot` (Schriftordner der Schule) käme bei ihr nie an, @font-face würde abgelehnt.
+     *
+     * @param  array<int, array{normal:string, bold:?string}>  $eigeneSchriften  Comic Sans / Schulausgangsschrift
+     */
+    public function optionenSetzen(\Dompdf\Dompdf $dompdf, array $eigeneSchriften = []): void
+    {
+        $ordner = array_map(fn ($s) => realpath(dirname($s['normal'])), $eigeneSchriften);
+
+        $dompdf->set_options([
+            'defaultPaperSize' => 'A4',
+            // Lokale Fonts über Dateipfad laden erlauben (isRemoteEnabled ermöglicht file://-Zugriff)
+            'isRemoteEnabled' => true,
+            // erst chroot (der Schriftordner darf außerhalb des Projekts liegen), dann die Protokolle
+            'chroot' => array_values(array_unique(array_filter([realpath(base_path()), ...$ordner]))),
+            // Symbole, Smileys und QR-Codes kommen als Data-URI – config/dompdf.php erlaubt data:// nicht
+            'allowedProtocols' => [
+                'data://' => ['rules' => []],
+                'file://' => ['rules' => []],
+                'http://' => ['rules' => []],
+                'https://' => ['rules' => []],
+            ],
+        ]);
     }
 
     /** @return array{normal:string, bold:?string}|null */

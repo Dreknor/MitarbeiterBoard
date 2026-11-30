@@ -94,7 +94,7 @@
                 <option value="Schulausgangsschrift"         {{ old('schriftart', $fv?->schriftart) === 'Schulausgangsschrift'         ? 'selected' : '' }}>Schulausgangsschrift (SAS)</option>
             </select>
             @unless(app(\App\Services\Wochenplan\WpPdfService::class)->schulschriftPfade())
-                <p class="text-xs text-gray-400 mt-1">Schulausgangsschrift: Die Schriftdatei ist noch nicht hinterlegt – bis dahin wird serifenlos gedruckt.</p>
+                <p class="text-xs text-gray-400 mt-1">Schulausgangsschrift: noch nicht installiert – bis dahin wird serifenlos gedruckt.@can('edit settings') <a href="{{ route('wp.einstellungen') }}#schulschrift" class="underline">Jetzt installieren</a>@endcan</p>
             @endunless
         </div>
         <div>
