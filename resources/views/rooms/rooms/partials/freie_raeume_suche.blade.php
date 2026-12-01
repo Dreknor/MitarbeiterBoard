@@ -97,7 +97,7 @@
 
     @if($suche)
         @php
-            $wocheUrl = $suche['wochen_typ'] ?? 'A';
+            $wocheUrl = $suche['wochen_typ'] ?? 'auto';
             $datumStr = $suche['datum']->toDateString();
         @endphp
         <div class="border-t border-gray-100 px-5 py-4" data-testid="raumsuche-ergebnis">
@@ -135,7 +135,7 @@
                             <div class="flex items-center gap-3 px-4 py-2.5">
                                 <span class="shrink-0 w-2 h-2 rounded-full bg-green-400"></span>
                                 <div class="flex-1 min-w-0">
-                                    <a href="{{ $raumUrl }}" class="font-medium text-sm truncate block hover:underline" title="Raumplan von {{ $raum->name }} öffnen">{{ $raum->name }}</a>
+                                    <a href="{{ $raumUrl }}" class="font-medium text-sm text-gray-800 truncate block hover:underline" title="Raumplan von {{ $raum->name }} öffnen">{{ $raum->name }}</a>
                                     <span class="text-xs text-gray-500">
                                         @if($raum->room_number)Nr. {{ $raum->room_number }} · @endif
                                         @if(!$eintrag['frei_ab'] && !$eintrag['frei_bis'])
@@ -150,8 +150,8 @@
                                     <button type="button"
                                             @click="offen = (offen === {{ $raum->id }} ? null : {{ $raum->id }}); if (offen) $nextTick(() => $refs['name{{ $raum->id }}']?.focus())"
                                             :aria-expanded="offen === {{ $raum->id }}"
-                                            class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-green-600 text-white hover:bg-green-700 border-0">
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            class="shrink-0 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold bg-green-600 text-white hover:bg-green-700 border-0" style="min-height:2.75rem">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
                                         </svg>
                                         Buchen

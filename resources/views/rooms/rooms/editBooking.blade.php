@@ -5,150 +5,214 @@
 @endpush
 
 @section('content')
+@php
+    $tage      = config('config.days');
+    $startZeit = \Carbon\Carbon::createFromTimeString(config('rooms.start_booking'))->format('H:i');
+    $endZeit   = \Carbon\Carbon::createFromTimeString(config('rooms.end_booking'))->format('H:i');
+    $art       = old('is_recurring', $booking->is_recurring ? '1' : '0') === '1' ? 'recurring' : 'single';
+    $zeit      = fn ($t) => $t ? \Carbon\Carbon::parse($t)->format('H:i') : '';
+    $zurueck   = url('rooms/rooms/'.$room->id.'/auto/'.($booking->booking_date ?? now())->format('Y-m-d'));
+    $wer       = match ($booking->source) {
+        'indiware_xml' => 'Stundenplan-Import',
+        'indiware_vp'  => 'Vertretungsplan-Import',
+        default        => $booking->user?->name ?? 'unbekannt',
+    };
+@endphp
 <div class="rooms-wrapper">
 <div class="max-w-2xl mx-auto px-3 sm:px-4 md:px-6 py-4 md:py-6">
 
     {{-- Zurück --}}
-    <a href="{{ url('rooms/rooms/'.$room->id) }}"
-       class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 shadow-sm mb-5">
+    <a href="{{ $zurueck }}"
+       class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 shadow-sm mb-5">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
         </svg>
-        {{ $room->name }}
+        Zurück zu {{ $room->name }}
     </a>
 
-    {{-- Buchung bearbeiten --}}
     <div class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden mb-5">
-        <div class="px-5 py-4 border-b border-gray-100 flex items-center gap-2">
-            @if($booking->is_recurring)
-                <svg class="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-                </svg>
-                <div>
-                    <h1 class="font-semibold text-gray-800">Wiederkehrende Buchung bearbeiten</h1>
-                    <p class="text-xs text-gray-400">{{ $room->name }} ({{ $room->room_number }})</p>
-                </div>
-            @else
-                <svg class="w-5 h-5 text-teal-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                </svg>
-                <div>
-                    <h1 class="font-semibold text-gray-800">Einzeltermin bearbeiten</h1>
-                    <p class="text-xs text-gray-400">{{ $room->name }} ({{ $room->room_number }})</p>
-                </div>
-            @endif
+        <div class="px-5 py-4 border-b border-gray-100">
+            <h1 class="text-xl font-bold text-gray-800">{{ $booking->name ?: 'Belegt' }}</h1>
+            <p class="text-sm text-gray-500 mt-0.5">
+                {{ $room->name }}@if($room->room_number) ({{ $room->room_number }})@endif ·
+                @if($booking->is_recurring)
+                    jeden {{ $tage[(int) $booking->weekday] ?? '' }}@if($booking->week), nur {{ $booking->week }}-Woche @endif
+                @else
+                    {{ $booking->booking_date?->locale('de')->isoFormat('dd, DD.MM.YYYY') }}
+                @endif
+                · {{ $zeit($booking->start) }}–{{ $zeit($booking->end) }} Uhr
+            </p>
+            <p class="text-sm text-gray-500">Gebucht von: <span class="font-medium text-gray-700">{{ $wer }}</span></p>
         </div>
 
-        <div class="px-5 py-5">
-            @if(!$booking->is_recurring)
-                <div class="mb-4 flex items-start gap-2 rounded-xl bg-teal-50 border border-teal-200 px-4 py-3 text-teal-700 text-sm">
-                    <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                    </svg>
-                    Dies ist ein Einzeltermin – die Änderung gilt nur für diesen Tag.
-                </div>
-            @endif
+        @if($hinweis || !$darfBearbeiten)
+            <div class="px-5 py-4 text-sm text-gray-700 bg-gray-50">
+                {{ $hinweis ?? 'Ändern oder löschen können nur die buchende Person und die Raumverwaltung.' }}
+                @if(!$hinweis && $booking->user)
+                    Bei Fragen bitte an {{ $booking->user->name }} wenden.
+                @endif
+            </div>
+        @endif
 
+        @if($darfBearbeiten)
+        <div class="px-5 py-5" x-data="{ art: @js($art) }">
             <form method="post" action="{{ url('rooms/bookings/'.$booking->id) }}">
                 @csrf
                 @method('put')
                 <input type="hidden" name="room_id" value="{{ $room->id }}">
-                <input type="hidden" name="is_recurring" value="{{ $booking->is_recurring ? '1' : '0' }}">
+                <input type="hidden" name="is_recurring" :value="art === 'recurring' ? '1' : '0'" value="{{ $art === 'recurring' ? '1' : '0' }}">
+
+                <fieldset class="mb-4">
+                    <legend class="block text-sm font-medium text-gray-700 mb-1">Art</legend>
+                    <div class="flex gap-1 bg-gray-100 rounded-xl p-1 w-full sm:w-auto sm:inline-flex">
+                        <button type="button" @click="art = 'single'"
+                                :class="art === 'single' ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-600'"
+                                class="flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium border-0">Einzeltermin</button>
+                        <button type="button" @click="art = 'recurring'"
+                                :class="art === 'recurring' ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-600'"
+                                class="flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium border-0">Jede Woche</button>
+                    </div>
+                </fieldset>
+
+                @if($errors->any())
+                    <div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+                        <ul class="list-disc pl-5 space-y-1">
+                            @foreach($errors->all() as $fehler)
+                                <li>{{ $fehler }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
+                {{-- Beide Feldgruppen werden serverseitig ausgegeben (funktioniert auch, bevor Alpine geladen ist);
+                     die ausgeblendete Gruppe ist deaktiviert und wird nicht mitgesendet. --}}
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4"
+                     x-show.important="art === 'recurring'" @if($art !== 'recurring') style="display:none !important" @endif>
+                    <div>
+                        <label for="edit_weekday" class="block text-sm font-medium text-gray-700 mb-1">Wochentag <span class="text-red-500">*</span></label>
+                        <select id="edit_weekday" name="weekday" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                required :disabled="art !== 'recurring'" @disabled($art !== 'recurring')>
+                            @foreach($tage as $key => $tag)
+                                <option value="{{ $key }}" @selected((int) old('weekday', $booking->booking_date?->dayOfWeek ?? $booking->weekday) === $key)>{{ $tag }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label for="edit_week" class="block text-sm font-medium text-gray-700 mb-1">Woche</label>
+                        <select id="edit_week" name="week" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                :disabled="art !== 'recurring'" @disabled($art !== 'recurring')>
+                            <option value="" @selected(old('week', $booking->week) === null || old('week', $booking->week) === '')>Jede Woche</option>
+                            <option value="A" @selected(old('week', $booking->week) === 'A')>Nur A-Woche</option>
+                            <option value="B" @selected(old('week', $booking->week) === 'B')>Nur B-Woche</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mb-4" x-show="art === 'single'" @if($art !== 'single') style="display:none" @endif>
+                    <label for="edit_datum" class="block text-sm font-medium text-gray-700 mb-1">Datum <span class="text-red-500">*</span></label>
+                    <input id="edit_datum" type="date" name="booking_date"
+                           class="w-full sm:w-auto rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                           required :disabled="art !== 'single'" @disabled($art !== 'single')
+                           value="{{ old('booking_date', $booking->booking_date ? $booking->booking_date->format('Y-m-d') : '') }}">
+                </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-                    @if($booking->is_recurring)
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Wochentag <span class="text-red-500">*</span></label>
-                            <select name="weekday" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" required>
-                                <option disabled selected></option>
-                                @foreach(config('config.days') as $key => $day)
-                                    <option value="{{ $key }}" @if(old('weekday', $booking->weekday) == $key) selected @endif>{{ $day }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Woche</label>
-                            <select name="week" class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                <option value="" @if(old('week', $booking->week) === null) selected @endif>Jede</option>
-                                <option value="A" @if(old('week', $booking->week) == 'A') selected @endif>A-Woche</option>
-                                <option value="B" @if(old('week', $booking->week) == 'B') selected @endif>B-Woche</option>
-                            </select>
-                        </div>
-                    @else
-                        <div class="sm:col-span-2">
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Datum <span class="text-red-500">*</span></label>
-                            <input type="date" name="booking_date"
-                                   class="w-full sm:w-auto rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" required
-                                   value="{{ old('booking_date', $booking->booking_date ? $booking->booking_date->format('Y-m-d') : '') }}">
-                        </div>
-                    @endif
-
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Start <span class="text-red-500">*</span></label>
-                        <input type="time" name="start"
+                        <label for="edit_start" class="block text-sm font-medium text-gray-700 mb-1">Von <span class="text-red-500">*</span></label>
+                        <input id="edit_start" type="time" name="start"
                                class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" required
-                               value="{{ old('start', $booking->start) }}"
-                               min="{{ \Carbon\Carbon::createFromTimeString(config('rooms.start_booking'))->format('H:i') }}"
-                               max="{{ \Carbon\Carbon::createFromTimeString(config('rooms.end_booking'))->subMinutes(15)->format('H:i') }}"
-                               step="300">
+                               value="{{ old('start', $zeit($booking->start)) }}" min="{{ $startZeit }}" max="{{ $endZeit }}" step="300">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Ende <span class="text-red-500">*</span></label>
-                        <input type="time" name="end"
+                        <label for="edit_ende" class="block text-sm font-medium text-gray-700 mb-1">Bis <span class="text-red-500">*</span></label>
+                        <input id="edit_ende" type="time" name="end"
                                class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" required
-                               value="{{ old('end', $booking->end) }}"
-                               min="{{ \Carbon\Carbon::createFromTimeString(config('rooms.start_booking'))->addMinutes(15)->format('H:i') }}"
-                               max="{{ \Carbon\Carbon::createFromTimeString(config('rooms.end_booking'))->format('H:i') }}"
-                               step="300">
+                               value="{{ old('end', $zeit($booking->end)) }}" min="{{ $startZeit }}" max="{{ $endZeit }}" step="300">
                     </div>
                     <div class="sm:col-span-2">
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Bezeichnung <span class="text-red-500">*</span></label>
-                        <input type="text" maxlength="60" name="name"
+                        <label for="edit_name" class="block text-sm font-medium text-gray-700 mb-1">Wofür? <span class="text-red-500">*</span></label>
+                        <input id="edit_name" type="text" maxlength="60" name="name"
                                class="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" required
                                value="{{ old('name', $booking->name) }}" placeholder="z.B. Mathe AG">
                     </div>
                 </div>
 
-                <button type="submit" class="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl shadow-sm">
+                @if($booking->is_recurring)
+                    <p x-show="art === 'recurring'" class="mb-4 text-sm text-blue-900 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3">
+                        Gilt jede Woche ohne Enddatum, bis die Buchung gelöscht wird.
+                    </p>
+                @else
+                    {{-- Aus einem Einzeltermin wird eine Serie: wie beim Anlegen ausdrücklich bestätigen --}}
+                    <div x-show="art === 'recurring'" @if($art !== 'recurring') style="display:none" @endif
+                         class="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+                        <label class="flex items-start gap-2 cursor-pointer select-none">
+                            <input type="checkbox" name="unbefristet_bestaetigt" value="1" class="w-5 h-5 mt-0.5 shrink-0"
+                                   :required="art === 'recurring'" @checked(old('unbefristet_bestaetigt'))>
+                            <span><strong>Ja, künftig jede Woche ohne Enddatum.</strong> Der Raum bleibt belegt, bis ich die Buchung lösche.</span>
+                        </label>
+                    </div>
+                @endif
+
+                {{-- Einzeltermin auf einen regelmäßigen Termin verschoben: wie beim Anlegen überschreiben können --}}
+                @if(session('collision_is_recurring') && session('colliding_booking_id'))
+                    <input type="hidden" name="colliding_booking_id" value="{{ session('colliding_booking_id') }}">
+                    <div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                        <p class="font-semibold mb-1">Hier ist sonst jede Woche ein Termin</p>
+                        <p class="mb-2">„{{ session('colliding_booking_name') }}“ belegt den Raum regelmäßig zu dieser Zeit. Nur wenn du sicher bist, dass er an diesem Tag ausfällt:</p>
+                        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                            <input type="checkbox" name="ueberschreibe_wiederkehrend" value="1" class="w-5 h-5">
+                            <span class="font-medium">Trotzdem für dieses Datum buchen</span>
+                        </label>
+                    </div>
+                @elseif(session('type') === 'warning' && session('Meldung'))
+                    <div class="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="alert">
+                        {{ session('Meldung') }}
+                    </div>
+                @endif
+
+                <button type="submit" class="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl shadow-sm border-0">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
                     </svg>
-                    Speichern
+                    Änderungen speichern
                 </button>
             </form>
         </div>
+        @endif
     </div>
 
+    @if($darfBearbeiten)
     {{-- Buchung löschen --}}
-    <div class="bg-white rounded-2xl border border-red-200 shadow-sm overflow-hidden">
-        <div class="px-5 py-4 border-b border-red-100 flex items-center gap-2">
-            <svg class="w-5 h-5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-            </svg>
-            <h2 class="font-semibold text-red-700">Buchung löschen</h2>
-        </div>
+    <div class="bg-white rounded-2xl border border-red-200 shadow-sm overflow-hidden" x-data="{ sicher: false }">
         <div class="px-5 py-4">
+            <h2 class="text-base font-semibold text-red-700 mb-1">Buchung löschen</h2>
             <p class="text-sm text-gray-600 mb-4">
                 @if($booking->is_recurring)
-                    Diese wiederkehrende Buchung wird dauerhaft und vollständig gelöscht.
+                    Die Buchung wird für alle Wochen entfernt, der Raum ist danach wieder frei.
                 @else
-                    Dieser Einzeltermin wird dauerhaft gelöscht.
+                    Der Termin wird entfernt, der Raum ist danach wieder frei.
                 @endif
             </p>
             <form method="post" action="{{ url('rooms/booking/'.$booking->id) }}">
                 @csrf
                 @method('delete')
-                <button type="submit"
-                        onclick="return confirm('Buchung wirklich löschen?')"
-                        class="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white text-sm font-semibold rounded-xl shadow-sm">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                    </svg>
-                    Buchung löschen
+                <button type="button" x-show="!sicher" @click="sicher = true"
+                        class="w-full px-5 py-2.5 bg-white hover:bg-red-50 text-red-700 text-sm font-semibold rounded-xl border border-red-300">
+                    Buchung löschen …
                 </button>
+                <div x-show.important="sicher" x-cloak class="grid grid-cols-2 gap-2">
+                    <button type="button" @click="sicher = false"
+                            class="px-4 py-2.5 bg-white hover:bg-gray-50 text-gray-700 text-sm font-semibold rounded-xl border border-gray-300">
+                        Abbrechen
+                    </button>
+                    <button type="submit"
+                            class="px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-sm font-semibold rounded-xl border-0">
+                        Ja, löschen
+                    </button>
+                </div>
             </form>
         </div>
     </div>
+    @endif
 
 </div>
 </div>

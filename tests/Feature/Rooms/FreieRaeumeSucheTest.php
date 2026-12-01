@@ -184,14 +184,15 @@ class FreieRaeumeSucheTest extends TestCase
     /** @test */
     public function buchungsseite_uebernimmt_zeitraum_aus_der_suche(): void
     {
-        $this->actingAsWithPermission('view roomBooking');
+        $this->actingAsWithPermission('view roomBooking', 'create roomBooking');
         $raum = Room::factory()->create();
 
         $this->get('rooms/rooms/' . $raum->id . '/B/2026-11-30?von=09:15&bis=09:45')
             ->assertOk()
             ->assertSee('value="09:15"', false)
             ->assertSee('value="09:45"', false)
-            ->assertSee("switchTab('single');", false);
+            ->assertSee('switchTab("single")', false)
+            ->assertDontSee('id="bookingPanel" class="hidden', false);
     }
 
     /** @test */
@@ -255,7 +256,7 @@ class FreieRaeumeSucheTest extends TestCase
             'room_id' => $raum->id, 'is_recurring' => 0, 'booking_date' => '2026-11-30',
             'start' => '09:15', 'end' => '09:45', 'name' => 'Test', 'schnellbuchung' => 1,
         ])
-            ->assertRedirect(url('rooms/rooms/' . $raum->id . '/B/2026-11-30'))
+            ->assertRedirect(url('rooms/rooms/' . $raum->id . '/auto/2026-11-30'))
             ->assertSessionHas('colliding_booking_id', $wiederkehrend->id);
     }
 }

@@ -1,13 +1,32 @@
-/* Tailwind v4: Preflight NICHT laden – Bootstrap bleibt erhalten */
+/*
+ * Raumplan – Tailwind CSS v4 (Preflight NICHT laden – Bootstrap bleibt erhalten)
+ *
+ * Kaskade: Bootstrap 4 und paper-dashboard.css sind nicht gelayert und würden gelayerte
+ * Utilities immer schlagen (z. B. `a { background-color: transparent }` machte weiße
+ * „Buchen“-Knöpfe unsichtbar). Daher wie bei den Tickets: Utilities ungelayert mit
+ * !important, nur die Raumplan-Views werden gescannt.
+ * Hinweis: Elemente mit Display-Utility (flex, grid …) brauchen `x-show.important`,
+ * per JS über die Klasse `hidden` umschalten statt über style.display.
+ */
 @import "tailwindcss/theme" layer(theme);
-@import "tailwindcss/utilities" layer(utilities);
+@import "tailwindcss/utilities" source(none) important;
 
 @source "../views/rooms/**/*.blade.php";
-@source "../views/zeitraster/**/*.blade.php";
+/* Klassennamen, die mit Bootstrap kollidieren, nicht erzeugen */
+@source not inline("container collapse table");
 
-/* Scope all Tailwind styles to rooms-wrapper only */
-.rooms-wrapper {
-    /* All Tailwind utilities work inside this wrapper */
+/* Basis-Resets im Raumplan (Bootstrap-Elementstile neutralisieren) */
+.rooms-wrapper { color: #1f2937; line-height: 1.5; overflow-wrap: anywhere; }
+.rooms-wrapper :is(h1, h2, h3, h4) { margin: 0; font-weight: 700; line-height: 1.3; color: inherit; font-size: 1rem; }
+.rooms-wrapper p { margin: 0; }
+.rooms-wrapper a { text-decoration: none; }
+.rooms-wrapper a:not([class*="text-"]) { color: inherit; }
+.rooms-wrapper label { margin: 0; }
+.rooms-wrapper button { cursor: pointer; font: inherit; }
+.rooms-wrapper form { margin: 0; }
+/* Eingabefelder mit 16px: verhindert das automatische Hineinzoomen auf iPhone/iPad */
+@media (max-width: 1024px) {
+    .rooms-wrapper :is(input, select, textarea) { font-size: 16px !important; }
 }
 
 /* Alpine.js Cloak */

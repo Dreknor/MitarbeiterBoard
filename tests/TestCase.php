@@ -26,6 +26,7 @@ abstract class TestCase extends BaseTestCase
         Http::preventStrayRequests();
 
         \App\Services\Wiki\WikiZugriff::zuruecksetzen();
+        \App\Models\Room::wochenTypenVergessen();
     }
 
     /**
