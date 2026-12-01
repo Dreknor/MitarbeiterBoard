@@ -38,12 +38,12 @@ class UmfragePolicy
 
     public function update(User $user, Umfrage $umfrage): bool
     {
-        return $this->service->istErsteller($user, $umfrage) && $umfrage->beendet_at === null;
+        return $this->service->istErsteller($user, $umfrage) && ! $umfrage->istBeendet();
     }
 
     public function reset(User $user, Umfrage $umfrage): bool
     {
-        return $this->service->istErsteller($user, $umfrage) && $umfrage->beendet_at === null;
+        return $this->service->istErsteller($user, $umfrage) && ! $umfrage->istBeendet();
     }
 
     public function remind(User $user, Umfrage $umfrage): bool

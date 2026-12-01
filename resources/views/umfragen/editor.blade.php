@@ -37,7 +37,7 @@
     @if($gesperrt)
         <div class="umf-alert umf-alert-warning mb-5">
             <i class="fas fa-lock"></i>
-            <p>Es gibt bereits Antworten. Änderbar sind nur noch <strong>Texte</strong> (z. B. Tippfehler) und das <strong>Ende</strong>. Modus, Sichtbarkeit, Fragetypen und Antwortmöglichkeiten sind fest – für größere Änderungen auf der Umfrageseite „Antworten zurücksetzen“ wählen.</p>
+            <p>Es gibt bereits Antworten. Änderbar sind nur noch <strong>Titel, Beschreibung, Fragetexte, Hinweise</strong> (z. B. Tippfehler) und das <strong>Ende</strong>. Jede Textänderung wird auf der Umfrage und im Export vermerkt. Modus, Sichtbarkeit, Fragetypen, Antwortmöglichkeiten und Skalen-Beschriftungen sind fest – für größere Änderungen auf der Umfrageseite „Antworten zurücksetzen“ wählen (alle Teilnehmenden werden dann benachrichtigt).</p>
         </div>
     @endif
 
@@ -77,11 +77,11 @@
                     </span>
                 </label>
                 <label class="umf-wahl-option" :class="{ 'is-active': d.anonym, 'is-disabled': gesperrt }">
-                    <input type="radio" :value="true" :checked="d.anonym" @change="d.anonym = true; if (d.ergebnisse_sichtbar !== 'nach_ende') d.ergebnisse_sichtbar = 'nach_ende'" :disabled="gesperrt">
+                    <input type="radio" :value="true" :checked="d.anonym" @change="d.anonym = true; d.ergebnisse_sichtbar = 'nach_ende'" :disabled="gesperrt">
                     <span class="umf-wahl-icon bg-violet-100 text-violet-700"><i class="fas fa-user-secret"></i></span>
                     <span>
                         <span class="block font-semibold text-gray-900">Anonym</span>
-                        <span class="block text-sm text-gray-600">Ohne Namen gespeichert – auch Sie sehen nicht, wer wie geantwortet hat. Ergebnisse ab {{ Umfrage::MINDEST_ANTWORTEN }} Antworten.</span>
+                        <span class="block text-sm text-gray-600">Ohne Namen gespeichert – auch Sie sehen nicht, wer wie geantwortet hat. Ergebnisse erst nach dem Ende.</span>
                     </span>
                 </label>
             </div>
@@ -96,17 +96,19 @@
                 </select>
             </div>
 
-            <div>
+            <div x-show="!d.anonym">
                 <label for="umf-ergebnisse" class="umf-label">Ergebnisse für Teilnehmende sichtbar …</label>
                 <select id="umf-ergebnisse" class="umf-select" x-model="d.ergebnisse_sichtbar" :disabled="gesperrt">
                     @foreach(Umfrage::ERGEBNISSE_OPTIONEN as $wert => $label)
                         <option value="{{ $wert }}">{{ $label }}</option>
                     @endforeach
                 </select>
-                <p class="umf-hint">Sie selbst sehen die Ergebnisse immer{{ '' }}<span x-show="d.anonym"> (anonym erst ab {{ Umfrage::MINDEST_ANTWORTEN }} Antworten)</span>.</p>
-                <p class="umf-hint text-amber-700" x-show="d.anonym && d.ergebnisse_sichtbar !== 'nach_ende'">
-                    <i class="fas fa-exclamation-triangle"></i> Bei laufend sichtbaren Ergebnissen kann man aus dem Zeitpunkt einer Antwort mitunter erraten, wer wie gestimmt hat. „Erst nach dem Ende“ schützt die Anonymität am besten.
-                </p>
+                <p class="umf-hint">Sie selbst sehen die Ergebnisse immer.</p>
+            </div>
+            <p class="umf-alert umf-alert-anonym" x-show="d.anonym">
+                <i class="fas fa-eye-slash"></i>
+                <span>Ergebnisse anonymer Umfragen sieht <strong>niemand vor dem Ende</strong> – auch Sie nicht – und nur ab {{ Umfrage::MINDEST_ANTWORTEN }} Antworten (Ihre eigene zählt nicht mit). Sonst ließe sich eine neue Antwort durch Vergleichen zweier Zwischenstände ablesen. Den Stand der Teilnahme („x von y“) sehen Sie jederzeit.</span>
+            </p>
             </div>
         </section>
 
@@ -193,7 +195,7 @@
                                 <template x-for="(option, oi) in frage.optionen" :key="option._k">
                                     <div class="flex items-center gap-2">
                                         <i class="text-gray-300" :class="frage.typ === 'mehrfach' ? 'far fa-square' : 'far fa-circle'"></i>
-                                        <input type="text" class="umf-input" :id="'opt-' + option._k" x-model="option.text" maxlength="500"
+                                        <input type="text" class="umf-input" :id="'opt-' + option._k" x-model="option.text" maxlength="500" :readonly="gesperrt"
                                                :placeholder="'Antwort ' + (oi + 1)" :aria-label="'Antwortmöglichkeit ' + (oi + 1)"
                                                @keydown.enter.prevent="!gesperrt && optionHinzufuegen(frage, oi)">
                                         <button type="button" class="umf-btn-icon is-danger shrink-0" x-show="!gesperrt" @click="optionEntfernen(frage, oi)" :disabled="frage.optionen.length <= 2" title="Entfernen" aria-label="Antwortmöglichkeit entfernen"><i class="fas fa-times"></i></button>
@@ -205,11 +207,11 @@
                             <div x-show.important="frage.typ === 'skala'" class="grid gap-3 sm:grid-cols-2">
                                 <div>
                                     <label class="umf-label" :for="'smin-' + frage._k">Beschriftung 1</label>
-                                    <input :id="'smin-' + frage._k" type="text" class="umf-input" x-model="frage.skala_min" maxlength="60" placeholder="z. B. trifft nicht zu">
+                                    <input :id="'smin-' + frage._k" type="text" class="umf-input" x-model="frage.skala_min" :readonly="gesperrt" maxlength="60" placeholder="z. B. trifft nicht zu">
                                 </div>
                                 <div>
                                     <label class="umf-label" :for="'smax-' + frage._k">Beschriftung 5</label>
-                                    <input :id="'smax-' + frage._k" type="text" class="umf-input" x-model="frage.skala_max" maxlength="60" placeholder="z. B. trifft voll zu">
+                                    <input :id="'smax-' + frage._k" type="text" class="umf-input" x-model="frage.skala_max" :readonly="gesperrt" maxlength="60" placeholder="z. B. trifft voll zu">
                                 </div>
                             </div>
 

@@ -12,11 +12,14 @@ use App\Models\Umfragen\UmfrageOption;
 use App\Models\User;
 use App\Notifications\UmfrageErinnerung;
 use App\Notifications\UmfrageGestartet;
+use App\Notifications\UmfrageZurueckgesetzt;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -130,21 +133,21 @@ class UmfrageService
      * Bearbeiten. Nach der ersten Antwort sind Modus, Sichtbarkeit, Start und die
      * Struktur der Fragen fest – erlaubt bleiben Texte (Tippfehler) und das Ende.
      */
-    public function aktualisieren(Umfrage $umfrage, array $daten, int $version): Umfrage
+    public function aktualisieren(Umfrage $umfrage, array $daten, int $version, ?User $user = null): Umfrage
     {
-        $umfrage = DB::transaction(function () use ($umfrage, $daten, $version) {
+        $umfrage = DB::transaction(function () use ($umfrage, $daten, $version, $user) {
             /** @var Umfrage $umfrage */
             $umfrage = Umfrage::query()->lockForUpdate()->findOrFail($umfrage->id);
 
             if ($umfrage->version !== $version) {
                 throw new VersionKonfliktException('Die Umfrage wurde inzwischen geändert.');
             }
-            if ($umfrage->beendet_at !== null) {
+            if ($umfrage->istBeendet()) {
                 throw ValidationException::withMessages(['umfrage' => 'Eine beendete Umfrage kann nicht mehr bearbeitet werden.']);
             }
 
             if ($this->hatAntworten($umfrage)) {
-                $this->gesperrtAktualisieren($umfrage, $daten);
+                $this->gesperrtAktualisieren($umfrage, $daten, $user);
             } else {
                 $altesEnde = $umfrage->ende_at;
                 $this->eckdatenSetzen($umfrage, $daten, false);
@@ -170,7 +173,10 @@ class UmfrageService
         $umfrage->beschreibung = filled($daten['beschreibung'] ?? null) ? trim($daten['beschreibung']) : null;
         $umfrage->anonym = (bool) ($daten['anonym'] ?? false);
         $umfrage->namen_sichtbar = $umfrage->anonym ? Umfrage::NAMEN_ERSTELLER : ($daten['namen_sichtbar'] ?? Umfrage::NAMEN_ALLE);
-        $umfrage->ergebnisse_sichtbar = $daten['ergebnisse_sichtbar'] ?? Umfrage::ERGEBNISSE_NACH_ANTWORT;
+        // Anonyme Ergebnisse gibt es nur nach dem Ende – sonst ließen sich neue Antworten durch Vergleichen ablesen.
+        $umfrage->ergebnisse_sichtbar = $umfrage->anonym
+            ? Umfrage::ERGEBNISSE_NACH_ENDE
+            : ($daten['ergebnisse_sichtbar'] ?? Umfrage::ERGEBNISSE_NACH_ANTWORT);
 
         $start = ! empty($daten['start_at']) ? Carbon::parse($daten['start_at']) : null;
         if ($start === null || $start->lessThan(now())) {
@@ -243,12 +249,13 @@ class UmfrageService
      * Bearbeiten nach der ersten Antwort: nur Titel, Beschreibung, Ende und Texte
      * (Fragen, Hinweise, Antwortmöglichkeiten, Skalen-Beschriftung) – Struktur bleibt.
      */
-    private function gesperrtAktualisieren(Umfrage $umfrage, array $daten): void
+    private function gesperrtAktualisieren(Umfrage $umfrage, array $daten, ?User $user): void
     {
-        $fehler = 'Seit der ersten Antwort lassen sich nur noch Texte und das Ende ändern. Für größere Änderungen die Umfrage zurücksetzen.';
+        $fehler = 'Seit der ersten Antwort lassen sich nur noch Titel, Beschreibung, Fragetexte, Hinweise und das Ende ändern. Antwortmöglichkeiten und Skalen-Beschriftungen sind fest – für größere Änderungen die Umfrage zurücksetzen.';
+        $vorher = $this->textStand($umfrage);
 
         if ((bool) ($daten['anonym'] ?? false) !== $umfrage->anonym
-            || ($daten['ergebnisse_sichtbar'] ?? $umfrage->ergebnisse_sichtbar) !== $umfrage->ergebnisse_sichtbar
+            || (! $umfrage->anonym && ($daten['ergebnisse_sichtbar'] ?? $umfrage->ergebnisse_sichtbar) !== $umfrage->ergebnisse_sichtbar)
             || (! $umfrage->anonym && ($daten['namen_sichtbar'] ?? $umfrage->namen_sichtbar) !== $umfrage->namen_sichtbar)) {
             throw ValidationException::withMessages(['umfrage' => $fehler]);
         }
@@ -281,9 +288,9 @@ class UmfrageService
 
             $frage->text = trim($f['text']);
             $frage->hinweis = filled($f['hinweis'] ?? null) ? trim($f['hinweis']) : null;
-            if ($frage->typ === UmfrageFrage::SKALA) {
-                $frage->skala_min = filled($f['skala_min'] ?? null) ? trim($f['skala_min']) : null;
-                $frage->skala_max = filled($f['skala_max'] ?? null) ? trim($f['skala_max']) : null;
+            if ($frage->typ === UmfrageFrage::SKALA
+                && ((string) ($f['skala_min'] ?? '') !== (string) $frage->skala_min || (string) ($f['skala_max'] ?? '') !== (string) $frage->skala_max)) {
+                throw ValidationException::withMessages(['fragen' => $fehler]);
             }
             $frage->save();
 
@@ -293,15 +300,25 @@ class UmfrageService
                     || $optionen->pluck('id')->map(fn ($id) => (int) $id)->all() !== $frage->optionen->pluck('id')->map(fn ($id) => (int) $id)->all()) {
                     throw ValidationException::withMessages(['fragen' => $fehler]);
                 }
+                // Antworttexte sind fest – sonst ließe sich eine abgegebene Stimme nachträglich umdeuten
                 foreach ($frage->optionen as $j => $option) {
-                    $text = trim((string) ($optionen[$j]['text'] ?? ''));
-                    if ($text === '') {
-                        throw ValidationException::withMessages(['fragen' => 'Antwortmöglichkeiten dürfen nicht leer sein.']);
+                    if (trim((string) ($optionen[$j]['text'] ?? '')) !== $option->text) {
+                        throw ValidationException::withMessages(['fragen' => $fehler]);
                     }
-                    $option->update(['text' => $text]);
                 }
             }
         }
+
+        if ($this->textStand($umfrage->fresh('fragen')) !== $vorher || $umfrage->isDirty(['titel', 'beschreibung'])) {
+            $umfrage->texte_geaendert_at = now();
+            $umfrage->texte_geaendert_von = $user?->id;
+        }
+    }
+
+    /** Fragetexte und Hinweise als Vergleichsstand für den Änderungsvermerk */
+    private function textStand(Umfrage $umfrage): array
+    {
+        return $umfrage->fragen->map(fn (UmfrageFrage $f) => [$f->text, $f->hinweis])->all();
     }
 
     public function hatAntworten(Umfrage $umfrage): bool
@@ -383,6 +400,7 @@ class UmfrageService
             } else {
                 try {
                     DB::table('umfrage_teilnahmen')->insert([
+                        'id' => (string) Str::uuid(),
                         'umfrage_id' => $umfrage->id,
                         'user_id' => $user->id,
                         'beantwortet_at' => $umfrage->anonym ? null : now(),
@@ -393,14 +411,96 @@ class UmfrageService
                 }
             }
 
-            // In zufälliger Reihenfolge einfügen – auch die physische Reihenfolge verrät nichts.
-            foreach (collect($zeilen)->shuffle() as $zeile) {
+            if ($umfrage->anonym) {
+                // Anonym: nur in den verschlüsselten, gemischten Puffer – ausgewertet wird erst nach dem Ende.
+                $this->inPufferLegen($umfrage, $zeilen);
+
+                return;
+            }
+
+            foreach ($zeilen as $zeile) {
                 UmfrageAntwort::create(array_merge($zeile, [
                     'umfrage_id' => $umfrage->id,
-                    'user_id' => $umfrage->anonym ? null : $user->id,
+                    'user_id' => $user->id,
                 ]));
             }
         });
+    }
+
+    /**
+     * Anonyme Abgabe in den Puffer der Umfrage legen. Der Puffer ist eine einzige,
+     * verschlüsselte Zeile je Umfrage, die bei jeder Abgabe gemischt neu geschrieben wird –
+     * so gibt es bis zum Ende keine Einfügereihenfolge, die eine Abgabe einer Teilnahme zuordnet.
+     *
+     * @param  array<int, array>  $zeilen
+     */
+    private function inPufferLegen(Umfrage $umfrage, array $zeilen): void
+    {
+        $zeile = DB::table('umfrage_puffer')->where('umfrage_id', $umfrage->id)->lockForUpdate()->first();
+        $abgaben = $zeile ? json_decode(Crypt::decryptString($zeile->daten), true) : [];
+        $abgaben[] = array_map(fn ($z) => [
+            'frage_id' => (int) $z['frage_id'],
+            'option_id' => $z['option_id'] !== null ? (int) $z['option_id'] : null,
+            'wert' => $z['wert'],
+            'sonstiges' => (bool) $z['sonstiges'],
+        ], $zeilen);
+        shuffle($abgaben);
+
+        $daten = Crypt::encryptString(json_encode($abgaben));
+        if ($zeile) {
+            DB::table('umfrage_puffer')->where('umfrage_id', $umfrage->id)->update(['daten' => $daten]);
+        } else {
+            DB::table('umfrage_puffer')->insert(['umfrage_id' => $umfrage->id, 'daten' => $daten]);
+        }
+    }
+
+    /**
+     * Nach dem Ende: alle gepufferten anonymen Abgaben gemeinsam und in zufälliger
+     * Reihenfolge in `umfrage_antworten` übernehmen. Vorher passiert nichts.
+     */
+    public function pufferAuswerten(Umfrage $umfrage): void
+    {
+        if (! $umfrage->anonym || ! $umfrage->istBeendet()) {
+            return;
+        }
+
+        DB::transaction(function () use ($umfrage) {
+            $zeile = DB::table('umfrage_puffer')->where('umfrage_id', $umfrage->id)->lockForUpdate()->first();
+            if (! $zeile) {
+                return;
+            }
+
+            $abgaben = json_decode(Crypt::decryptString($zeile->daten), true) ?: [];
+            $alle = collect($abgaben)->flatten(1)->shuffle();
+
+            foreach ($alle->chunk(200) as $teil) {
+                DB::table('umfrage_antworten')->insert($teil->map(fn ($z) => [
+                    'id' => (string) Str::uuid(),
+                    'umfrage_id' => $umfrage->id,
+                    'frage_id' => $z['frage_id'],
+                    'option_id' => $z['option_id'],
+                    'wert' => $z['wert'],
+                    'sonstiges' => $z['sonstiges'],
+                    'user_id' => null,
+                ])->values()->all());
+            }
+
+            // Je Frage zählen, wie viele Abgaben sie beantwortet haben (Basis für Prozente/„keine Angabe“)
+            $jeFrage = [];
+            foreach ($abgaben as $abgabe) {
+                foreach (array_unique(array_column($abgabe, 'frage_id')) as $frageId) {
+                    $jeFrage[$frageId] = ($jeFrage[$frageId] ?? 0) + 1;
+                }
+            }
+            foreach ($jeFrage as $frageId => $anzahl) {
+                DB::table('umfrage_fragen')->where('id', $frageId)->update(['beantwortet' => DB::raw('COALESCE(beantwortet, 0) + '.(int) $anzahl)]);
+            }
+
+            DB::table('umfrage_puffer')->where('umfrage_id', $umfrage->id)->delete();
+            Umfrage::whereKey($umfrage->id)->increment('ausgewertet', count($abgaben));
+        });
+
+        $umfrage->refresh();
     }
 
     /**
@@ -517,6 +617,13 @@ class UmfrageService
         return DB::table('umfrage_teilnahmen')->where('umfrage_id', $umfrage->id)->count();
     }
 
+    public function teilnahmenOhneErsteller(Umfrage $umfrage): int
+    {
+        return DB::table('umfrage_teilnahmen')->where('umfrage_id', $umfrage->id)
+            ->when($umfrage->created_by, fn ($q) => $q->where('user_id', '!=', $umfrage->created_by))
+            ->count();
+    }
+
     /**
      * Stand der Teilnahme: wie viele der Berechtigten haben geantwortet.
      *
@@ -540,8 +647,21 @@ class UmfrageService
      */
     public function ergebnisZugang(User $user, Umfrage $umfrage): array
     {
-        if ($umfrage->anonym && $this->anzahlTeilnahmen($umfrage) < Umfrage::MINDEST_ANTWORTEN) {
-            return ['darf' => false, 'grund' => 'Ergebnisse anonymer Umfragen erscheinen erst ab '.Umfrage::MINDEST_ANTWORTEN.' Antworten – damit niemand erraten werden kann.'];
+        if ($umfrage->anonym) {
+            if (! $this->istErsteller($user, $umfrage) && ! $this->istBerechtigt($user, $umfrage->theme)) {
+                return ['darf' => false, 'grund' => 'Kein Zugriff.'];
+            }
+            // Für alle gleich, auch für die erstellende Person: sonst ließe sich eine neue
+            // Antwort durch Vergleichen zweier Zwischenstände ablesen.
+            if (! $umfrage->istBeendet()) {
+                return ['darf' => false, 'grund' => 'Ergebnisse anonymer Umfragen erscheinen für alle – auch für die erstellende Person – erst nach dem Ende.'];
+            }
+            // Die eigene Antwort der erstellenden Person zählt nicht mit – die kennt sie ja.
+            if ($this->teilnahmenOhneErsteller($umfrage) < Umfrage::MINDEST_ANTWORTEN) {
+                return ['darf' => false, 'grund' => 'Ergebnisse anonymer Umfragen gibt es erst ab '.Umfrage::MINDEST_ANTWORTEN.' Antworten (ohne die der erstellenden Person) – damit niemand erraten werden kann.'];
+            }
+
+            return ['darf' => true, 'grund' => null];
         }
 
         // Die erstellende Person sieht immer – `manage surveys` gibt dagegen keinen Einblick
@@ -618,6 +738,7 @@ class UmfrageService
             return null;
         }
 
+        $this->pufferAuswerten($umfrage);
         $namen = $this->darfNamenSehen($user, $umfrage);
         $umfrage->loadMissing('fragen.optionen');
 
@@ -627,16 +748,26 @@ class UmfrageService
             ->get(['id', 'frage_id', 'option_id', 'wert', 'sonstiges', 'user_id'])
             ->groupBy('frage_id');
 
-        $teilnahmen = $this->anzahlTeilnahmen($umfrage);
+        $teilnahmen = $umfrage->anonym ? (int) $umfrage->ausgewertet : $this->anzahlTeilnahmen($umfrage);
         $personName = fn (UmfrageAntwort $a) => $a->user?->name ?? 'Gelöschte:r Nutzer:in';
 
         $fragen = [];
+        $maxBeantwortet = 0;
         foreach ($umfrage->fragen as $frage) {
             /** @var Collection<int, UmfrageAntwort> $liste */
             $liste = $antworten->get($frage->id, collect());
-            $beantwortet = $namen || ! $umfrage->anonym
-                ? $liste->pluck('user_id')->filter()->unique()->count()
-                : null;
+            // Wie viele haben diese Frage beantwortet? Basis aller Prozentangaben der Frage.
+            if ($frage->typ !== UmfrageFrage::MEHRFACH) {
+                $beantwortet = $liste->count(); // je Person genau eine Zeile
+            } elseif ($umfrage->anonym) {
+                $beantwortet = $frage->beantwortet ?? $teilnahmen; // beim Auswerten gezählt
+            } else {
+                $ohnePerson = $liste->whereNull('user_id');
+                $beantwortet = $liste->whereNotNull('user_id')->pluck('user_id')->unique()->count()
+                    + ($ohnePerson->isEmpty() ? 0 : $ohnePerson->groupBy(fn ($a) => $a->option_id ?? 'sonstiges')->map->count()->max());
+            }
+            $basis = max($beantwortet, 1);
+            $maxBeantwortet = max($maxBeantwortet, $beantwortet);
 
             $eintrag = [
                 'id' => $frage->id,
@@ -650,7 +781,6 @@ class UmfrageService
             ];
 
             if ($frage->hatOptionen()) {
-                $basis = max($teilnahmen, 1);
                 foreach ($frage->optionen as $option) {
                     $treffer = $liste->where('option_id', $option->id);
                     $eintrag['optionen'][] = [
@@ -694,11 +824,16 @@ class UmfrageService
                 $eintrag['texte'] = $this->texte($liste, $namen, $umfrage->anonym, $personName);
             }
 
-            $eintrag['antworten'] = $frage->typ === UmfrageFrage::TEXT
-                ? count($eintrag['texte'])
-                : ($beantwortet ?? null);
+            $eintrag['antworten'] = $beantwortet;
             $fragen[] = $eintrag;
         }
+
+        // Altdaten/gelöschte Konten: nie weniger Teilnahmen als Antworten auf eine Frage
+        $teilnahmen = max($teilnahmen, $maxBeantwortet);
+        foreach ($fragen as &$eintrag) {
+            $eintrag['ohne_angabe'] = max($teilnahmen - $eintrag['antworten'], 0);
+        }
+        unset($eintrag);
 
         return [
             'teilnahmen' => $teilnahmen,
@@ -741,13 +876,27 @@ class UmfrageService
     /** Alle Antworten und Teilnahmen löschen – danach ist alles wieder bearbeitbar. */
     public function zuruecksetzen(Umfrage $umfrage): void
     {
+        $bisher = User::whereIn('id', DB::table('umfrage_teilnahmen')->where('umfrage_id', $umfrage->id)->whereNotNull('user_id')->pluck('user_id'))
+            ->where('id', '!=', (int) $umfrage->created_by)
+            ->get();
+
         DB::transaction(function () use ($umfrage) {
             UmfrageAntwort::where('umfrage_id', $umfrage->id)->delete();
             DB::table('umfrage_teilnahmen')->where('umfrage_id', $umfrage->id)->delete();
+            DB::table('umfrage_puffer')->where('umfrage_id', $umfrage->id)->delete();
+            DB::table('umfrage_fragen')->where('umfrage_id', $umfrage->id)->update(['beantwortet' => null]);
+            $umfrage->ausgewertet = 0;
+            $umfrage->texte_geaendert_at = null;
+            $umfrage->texte_geaendert_von = null;
             $umfrage->version++;
             $umfrage->vorab_erinnert_at = null;
             $umfrage->save();
         });
+
+        // Wer schon geantwortet hatte, muss erneut teilnehmen
+        if ($bisher->isNotEmpty() && $umfrage->laeuft()) {
+            Notification::send($bisher, new UmfrageZurueckgesetzt($umfrage));
+        }
     }
 
     public function loeschen(Umfrage $umfrage): void
@@ -791,7 +940,7 @@ class UmfrageService
             throw ValidationException::withMessages(['umfrage' => 'Heute wurde bereits erinnert.']);
         }
 
-        $fehlende = $this->fehlende($umfrage);
+        $fehlende = $this->fehlende($umfrage)->reject(fn (User $u) => (int) $u->id === (int) $umfrage->created_by);
         $umfrage->forceFill(['erinnert_at' => now()])->saveQuietly();
 
         if ($fehlende->isNotEmpty()) {
@@ -807,8 +956,19 @@ class UmfrageService
      */
     public function faelligeBenachrichtigungen(): void
     {
+        // Anonyme Abgaben beendeter Umfragen auswerten (Puffer → Antworten)
+        Umfrage::query()->where('anonym', true)
+            ->whereIn('id', DB::table('umfrage_puffer')->select('umfrage_id'))
+            ->get()
+            ->each(fn (Umfrage $u) => $this->pufferAuswerten($u));
+
         Umfrage::query()->laufend()->whereNull('start_gemeldet_at')->with('theme')->get()
             ->each(fn (Umfrage $u) => $this->startMelden($u));
+
+        // Automatische Erinnerung nur tagsüber (07–20 Uhr), nie nachts
+        if (now()->hour < 7 || now()->hour >= 20) {
+            return;
+        }
 
         Umfrage::query()->laufend()
             ->whereNull('vorab_erinnert_at')
@@ -822,7 +982,7 @@ class UmfrageService
                 if ($umfrage->start_at->greaterThan(now()->subDay())) {
                     return;
                 }
-                $fehlende = $this->fehlende($umfrage);
+                $fehlende = $this->fehlende($umfrage)->reject(fn (User $u) => (int) $u->id === (int) $umfrage->created_by);
                 if ($fehlende->isNotEmpty()) {
                     Notification::send($fehlende, new UmfrageErinnerung($umfrage, true));
                 }

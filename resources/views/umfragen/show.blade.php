@@ -111,6 +111,15 @@
             </dl>
         </div>
 
+        @if($umfrage->texte_geaendert_at)
+            <div class="px-5 sm:px-6 pb-3">
+                <div class="umf-alert umf-alert-warning">
+                    <i class="fas fa-pen"></i>
+                    <p>Texte wurden nach den ersten Antworten geändert – am {{ $umfrage->texte_geaendert_at->format('d.m.Y \u\m H:i') }} Uhr{{ $umfrage->texteGeaendertVon ? ' von '.$umfrage->texteGeaendertVon->name : '' }}. Antwortmöglichkeiten bleiben dabei immer unverändert.</p>
+                </div>
+            </div>
+        @endif
+
         {{-- Was mit meinen Antworten passiert --}}
         <div class="px-5 sm:px-6 pb-5" data-tour="umf-modus">
             @if($umfrage->anonym)
@@ -118,8 +127,8 @@
                     <i class="fas fa-user-secret"></i>
                     <div>
                         <p class="font-semibold">Anonyme Umfrage</p>
-                        <p>Ihre Antworten werden <strong>ohne Namen und ohne Uhrzeit</strong> gespeichert – auch die Leitung und Administrator:innen können sie Ihnen nicht zuordnen. Festgehalten wird nur, <em>dass</em> Sie teilgenommen haben (damit niemand doppelt abstimmt und Erinnerungen nur an Fehlende gehen).
-                        Ergebnisse erscheinen erst ab {{ Umfrage::MINDEST_ANTWORTEN }} Antworten. Eine abgeschickte Antwort lässt sich nicht mehr ändern.</p>
+                        <p>Ihre Antworten werden <strong>ohne Namen und ohne Uhrzeit</strong> gespeichert und bis zum Ende nur verschlüsselt und mit allen anderen gemischt aufbewahrt. Weder im MitarbeiterBoard noch in der Datenbank lässt sich eine Antwort Ihnen zuordnen – auch nicht durch die Leitung oder Administrator:innen. Festgehalten wird nur, <em>dass</em> Sie teilgenommen haben (damit niemand doppelt abstimmt und Erinnerungen nur an Fehlende gehen).</p>
+                        <p class="mt-1">Ergebnisse gibt es für alle – auch für die erstellende Person – erst <strong>nach dem Ende</strong> und nur ab {{ Umfrage::MINDEST_ANTWORTEN }} Antworten. Eine abgeschickte Antwort lässt sich nicht mehr ändern.</p>
                     </div>
                 </div>
             @else
@@ -164,7 +173,8 @@
     {{-- Teilnahme --}}
     @if($formularZeigen)
         <form method="post" action="{{ route('umfragen.antworten', $umfrage) }}" class="space-y-4 mb-6" data-tour="umf-formular"
-              x-data="{ sendet: false }" @submit="sendet = true">
+              x-data="{ sendet: false, bestaetigt: {{ $umfrage->anonym ? 'false' : 'true' }}, nachfragen: false }"
+              @submit="if (!bestaetigt) { $event.preventDefault(); nachfragen = true; return; } sendet = true">
             @csrf
             <div class="flex items-center justify-between gap-2">
                 <h2 class="umf-section-title">{{ $teilgenommen ? 'Antwort ändern' : 'Ihre Antwort' }}</h2>
@@ -272,6 +282,19 @@
                     </button>
                 </div>
             </div>
+
+            @if($umfrage->anonym)
+                <div class="umf-dialog-backdrop" x-show.important="nachfragen" x-cloak @click.self="nachfragen = false" @keydown.escape.window="nachfragen = false">
+                    <div class="umf-dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-absenden">
+                        <h3 id="dlg-absenden" class="text-lg font-bold">Anonym absenden?</h3>
+                        <p class="text-sm text-gray-600">Ihre Antwort wird ohne Namen gespeichert und lässt sich danach <strong>nicht mehr ändern</strong> – auch nicht von Ihnen.</p>
+                        <div class="flex justify-end gap-2">
+                            <button type="button" class="umf-btn umf-btn-secondary" @click="nachfragen = false">Noch einmal prüfen</button>
+                            <button type="button" class="umf-btn umf-btn-primary" @click="bestaetigt = true; nachfragen = false; $nextTick(() => $root.requestSubmit())"><i class="fas fa-paper-plane"></i> Endgültig absenden</button>
+                        </div>
+                    </div>
+                </div>
+            @endif
         </form>
     @else
         <div class="mb-5">
@@ -362,7 +385,7 @@
     ['target' => 'umf-modus', 'title' => 'Anonym oder namentlich', 'text' => 'Hier steht, was mit Ihren Antworten passiert: Bei anonymen Umfragen wird Ihr Name nicht gespeichert, bei namentlichen steht, wer die Namen sehen darf.'],
     $formularZeigen ? ['target' => 'umf-formular', 'title' => 'Teilnehmen', 'text' => 'Beantworten Sie die Fragen und senden Sie ab. Mit * markierte Fragen sind Pflicht.'] : null,
     $zeigeStand && $status !== 'geplant' ? ['target' => 'umf-stand', 'title' => 'Teilnahme', 'text' => 'Wie viele der Teilnahmeberechtigten schon geantwortet haben.'] : null,
-    ['target' => 'umf-ergebnisse', 'title' => 'Ergebnisse', 'text' => 'Wann die Ergebnisse sichtbar sind, legt die erstellende Person fest. Anonyme Ergebnisse erscheinen erst ab '.Umfrage::MINDEST_ANTWORTEN.' Antworten, Freitexte in zufälliger Reihenfolge.'],
+    ['target' => 'umf-ergebnisse', 'title' => 'Ergebnisse', 'text' => 'Bei namentlichen Umfragen legt die erstellende Person fest, wann die Ergebnisse sichtbar sind. Anonyme Ergebnisse erscheinen für alle erst nach dem Ende und ab '.Umfrage::MINDEST_ANTWORTEN.' Antworten, Freitexte in zufälliger Reihenfolge.'],
     $darfErinnern || $darfBeenden ? ['target' => 'umf-verwalten', 'title' => 'Verwalten', 'text' => 'Fehlende einmal am Tag erinnern, die Umfrage vorzeitig beenden, Antworten zurücksetzen oder die Umfrage löschen.'] : null,
     $darfBearbeiten ? ['target' => 'umf-bearbeiten', 'title' => 'Bearbeiten', 'text' => 'Solange niemand geantwortet hat, ist alles änderbar. Danach nur noch Texte (Tippfehler) und das Ende.'] : null,
 ]" />

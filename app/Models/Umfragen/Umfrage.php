@@ -57,6 +57,8 @@ class Umfrage extends Model
         'vorab_erinnert_at' => 'datetime',
         'erinnert_at' => 'datetime',
         'version' => 'integer',
+        'ausgewertet' => 'integer',
+        'texte_geaendert_at' => 'datetime',
     ];
 
     public function theme(): BelongsTo
@@ -72,6 +74,11 @@ class Umfrage extends Model
     public function ersteller(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by')->withTrashed();
+    }
+
+    public function texteGeaendertVon(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'texte_geaendert_von')->withTrashed();
     }
 
     public function fragen(): HasMany

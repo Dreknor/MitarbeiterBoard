@@ -14,7 +14,14 @@ class UmfrageRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return auth()->check();
+        $umfrage = $this->route('umfrage');
+        if ($umfrage instanceof Umfrage) {
+            return $this->user()?->can('update', $umfrage) ?? false;
+        }
+
+        $theme = $this->route('theme');
+
+        return $theme instanceof \App\Models\Theme && ($this->user()?->can('create', [Umfrage::class, $theme]) ?? false);
     }
 
     public function rules(): array
@@ -51,6 +58,12 @@ class UmfrageRequest extends FormRequest
             'fragen.*.text' => 'Fragetext',
             'ende_at' => 'Ende',
             'start_at' => 'Start',
+            'beschreibung' => 'Beschreibung',
+            'fragen.*.hinweis' => 'Hinweis',
+            'fragen.*.optionen.*.text' => 'Antwortmöglichkeit',
+            'fragen.*.typ' => 'Fragetyp',
+            'ergebnisse_sichtbar' => 'Sichtbarkeit der Ergebnisse',
+            'namen_sichtbar' => 'Sichtbarkeit der Namen',
         ];
     }
 
@@ -60,6 +73,14 @@ class UmfrageRequest extends FormRequest
             'fragen.required' => 'Bitte mindestens eine Frage anlegen.',
             'fragen.min' => 'Bitte mindestens eine Frage anlegen.',
             'fragen.*.text.required' => 'Jede Frage braucht einen Text.',
+            'fragen.max' => 'Höchstens 50 Fragen.',
+            'fragen.*.optionen.max' => 'Höchstens 30 Antwortmöglichkeiten je Frage.',
+            'titel.required' => 'Bitte einen Titel angeben.',
+            'max' => ':attribute ist zu lang (höchstens :max Zeichen).',
+            'date' => ':attribute ist kein gültiges Datum.',
+            'in' => ':attribute hat einen ungültigen Wert.',
+            'boolean' => ':attribute muss ja oder nein sein.',
+            'required' => ':attribute fehlt.',
         ];
     }
 }

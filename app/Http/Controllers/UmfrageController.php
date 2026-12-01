@@ -116,7 +116,7 @@ class UmfrageController extends Controller
         $this->authorize('update', $umfrage);
 
         try {
-            $umfrage = $this->umfragen->aktualisieren($umfrage, $request->validated(), (int) $request->input('version'));
+            $umfrage = $this->umfragen->aktualisieren($umfrage, $request->validated(), (int) $request->input('version'), $request->user());
         } catch (VersionKonfliktException) {
             return response()->json([
                 'message' => 'Die Umfrage wurde inzwischen an anderer Stelle geändert. Bitte die Seite neu laden.',
@@ -142,12 +142,20 @@ class UmfrageController extends Controller
 
         $aenderung = ! $umfrage->anonym && $this->umfragen->hatTeilgenommen($umfrage, $request->user());
 
-        $this->umfragen->antworten(
-            $umfrage,
-            $request->user(),
-            (array) $request->input('antworten', []),
-            (array) $request->input('sonstiges', [])
-        );
+        try {
+            $this->umfragen->antworten(
+                $umfrage,
+                $request->user(),
+                (array) $request->input('antworten', []),
+                (array) $request->input('sonstiges', [])
+            );
+        } catch (ValidationException $e) {
+            if (! $umfrage->anonym) {
+                throw $e;
+            }
+            // Anonym: Eingaben nicht in die (personenbezogene) Sitzung übernehmen
+            return redirect()->route('umfragen.show', $umfrage)->withErrors($e->errors());
+        }
 
         return redirect()->route('umfragen.show', $umfrage)->with([
             'type' => 'success',
@@ -203,9 +211,10 @@ class UmfrageController extends Controller
         $dateiname = 'Umfrage '.Str::of($umfrage->titel)->replaceMatches('/[^\pL\pN \-_]+/u', '')->limit(60, '')->trim().' '.now()->format('Y-m-d');
 
         if ($format === 'xlsx') {
-            return Excel::download(new UmfrageErgebnisseExport($umfrage, $ergebnisse), $dateiname.'.xlsx');
+            return Excel::download(new UmfrageErgebnisseExport($umfrage->loadMissing('texteGeaendertVon'), $ergebnisse, $this->umfragen->teilnahmeStand($umfrage)), $dateiname.'.xlsx');
         }
 
+        $umfrage->loadMissing('texteGeaendertVon');
         $pdf = Pdf::loadView('pdf.umfrage', [
             'umfrage' => $umfrage,
             'ergebnisse' => $ergebnisse,
@@ -213,6 +222,11 @@ class UmfrageController extends Controller
             'kopf' => $layout->schulkopf(),
             'erstellt' => now(),
         ])->setPaper('a4');
+        // Logo im Briefkopf kommt als Data-URI – config/dompdf.php erlaubt data:// nicht
+        $pdf->getDomPDF()->getOptions()->setAllowedProtocols([
+            'data://' => ['rules' => []],
+            'file://' => ['rules' => []],
+        ]);
 
         return response($layout->rendern($pdf), 200, [
             'Content-Type' => 'application/pdf',

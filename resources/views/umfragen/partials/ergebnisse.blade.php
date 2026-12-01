@@ -14,7 +14,7 @@
         <h3 class="flex items-start gap-3 mb-3">
             <span class="umf-frage-nr">{{ $nr + 1 }}</span>
             <span class="flex-1 min-w-0 font-semibold text-gray-900">{{ $frage['text'] }}
-                <span class="block text-xs font-normal text-gray-400 mt-0.5">{{ UmfrageFrage::TYPEN[$frage['typ']] ?? '' }}@if($frage['antworten'] !== null) · {{ $frage['antworten'] }} beantwortet @endif</span>
+                <span class="block text-xs font-normal text-gray-400 mt-0.5">{{ UmfrageFrage::TYPEN[$frage['typ']] ?? '' }} · {{ $frage['antworten'] }} beantwortet @if($frage['ohne_angabe'] > 0) · {{ $frage['ohne_angabe'] }} ohne Angabe @endif</span>
             </span>
         </h3>
 
@@ -49,9 +49,7 @@
                     </li>
                 @endforeach
             </ul>
-            @if($frage['typ'] === UmfrageFrage::MEHRFACH)
-                <p class="umf-hint">Prozent bezogen auf alle Teilnahmen – Mehrfachnennungen möglich.</p>
-            @endif
+            <p class="umf-hint">Prozent bezogen auf alle {{ $frage['antworten'] }}, die die Frage beantwortet haben{{ $frage['typ'] === UmfrageFrage::MEHRFACH ? ' – Mehrfachnennungen möglich' : '' }}.</p>
             @if(! empty($frage['sonstiges']))
                 <div class="mt-3 space-y-1.5">
                     <p class="text-xs font-semibold text-gray-500">„Sonstiges“-Angaben</p>

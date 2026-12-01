@@ -225,6 +225,8 @@ return new class extends Migration
 
             foreach ($teilnahmen as $userId => $zeit) {
                 DB::table('umfrage_teilnahmen')->insert([
+                    // ab 2026_12_01_200002 mit UUID-Schlüssel
+                    ...(Schema::hasColumn('umfrage_teilnahmen', 'id') ? ['id' => (string) Str::uuid()] : []),
                     'umfrage_id' => $umfrageId,
                     'user_id' => $userId,
                     'beantwortet_at' => $zeit,

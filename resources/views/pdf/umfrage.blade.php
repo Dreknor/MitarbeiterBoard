@@ -56,12 +56,15 @@
         <tr><td class="label">Erstellt von</td><td>{{ $umfrage->ersteller?->name ?? '–' }}</td></tr>
         <tr><td class="label">Zeitraum</td><td>{{ $umfrage->start_at->format('d.m.Y H:i') }} – {{ $umfrage->endeZeitpunkt()?->format('d.m.Y H:i') ?? 'offen' }} ({{ $umfrage->statusLabel() }})</td></tr>
         <tr><td class="label">Teilnahme</td><td>{{ $stand['teilgenommen'] }} von {{ $stand['berechtigt'] }} Teilnahmeberechtigten</td></tr>
+        @if($umfrage->texte_geaendert_at)
+            <tr><td class="label">Hinweis</td><td>Texte nach den ersten Antworten geändert am {{ $umfrage->texte_geaendert_at->format('d.m.Y H:i') }}{{ $umfrage->texteGeaendertVon ? ' von '.$umfrage->texteGeaendertVon->name : '' }} (Antwortmöglichkeiten unverändert)</td></tr>
+        @endif
         <tr><td class="label">Stand</td><td>{{ $erstellt->format('d.m.Y H:i') }} Uhr</td></tr>
     </table>
 
     @foreach($ergebnisse['fragen'] as $nr => $frage)
         <div class="frage">
-            <h2>{{ $nr + 1 }}. {{ $frage['text'] }} <span class="art">({{ UmfrageFrage::TYPEN[$frage['typ']] ?? '' }})</span></h2>
+            <h2>{{ $nr + 1 }}. {{ $frage['text'] }} <span class="art">({{ UmfrageFrage::TYPEN[$frage['typ']] ?? '' }} · {{ $frage['antworten'] }} beantwortet{{ $frage['ohne_angabe'] > 0 ? ', '.$frage['ohne_angabe'].' ohne Angabe' : '' }})</span></h2>
 
             @if($frage['skala'])
                 <p class="muted">Durchschnitt: {{ $frage['skala']['mittel'] !== null ? number_format($frage['skala']['mittel'], 1, ',', '') : '–' }} aus {{ $frage['skala']['anzahl'] }} Antworten @if($frage['skala']['min'] || $frage['skala']['max']) · 1 = {{ $frage['skala']['min'] }}, 5 = {{ $frage['skala']['max'] }}@endif</p>

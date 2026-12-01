@@ -21,6 +21,10 @@
             @endif
         </div>
 
+        @if($theme->completed && $umfragen->contains(fn ($u) => $u->laeuft()))
+            <p class="px-5 pt-4 text-sm text-amber-800"><i class="fas fa-info-circle"></i> Das Thema ist abgeschlossen – laufende Umfragen bleiben bis zu ihrem Ende geöffnet.</p>
+        @endif
+
         @if($umfragen->isEmpty())
             <p class="px-5 py-4 text-sm text-gray-500">Noch keine Umfrage. Stimmen Sie Termine ab oder holen Sie ein Stimmungsbild ein – anonym oder namentlich.</p>
         @else

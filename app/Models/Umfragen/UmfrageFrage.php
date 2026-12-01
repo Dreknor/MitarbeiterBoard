@@ -35,6 +35,7 @@ class UmfrageFrage extends Model
         'pflicht' => 'boolean',
         'sonstiges' => 'boolean',
         'sortierung' => 'integer',
+        'beantwortet' => 'integer',
     ];
 
     public function umfrage(): BelongsTo
