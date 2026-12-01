@@ -89,6 +89,9 @@
     height: auto;
 }
 .umf-wrapper .umf-select { @apply pr-8; }
+/* Schreibgeschützt (gesperrter Editor nach der ersten Antwort) sichtbar absetzen */
+.umf-wrapper .umf-input:read-only,
+.umf-wrapper .umf-textarea:read-only { @apply bg-gray-100 text-gray-500 cursor-not-allowed shadow-none; }
 .umf-wrapper .umf-textarea { min-height: 5.5rem; }
 .umf-wrapper .umf-input.is-invalid,
 .umf-wrapper .umf-textarea.is-invalid { @apply border-red-400 focus:border-red-500 focus:ring-red-500/30; }
