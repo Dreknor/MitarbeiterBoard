@@ -134,15 +134,15 @@ class UmfrageController extends Controller
     {
         $this->authorize('view', $umfrage);
 
-        $request->validate([
-            'antworten' => ['nullable', 'array'],
-            'sonstiges' => ['nullable', 'array'],
-            'sonstiges.*' => ['nullable', 'string', 'max:500'],
-        ]);
-
         $aenderung = ! $umfrage->anonym && $this->umfragen->hatTeilgenommen($umfrage, $request->user());
 
         try {
+            $request->validate([
+                'antworten' => ['nullable', 'array'],
+                'sonstiges' => ['nullable', 'array'],
+                'sonstiges.*' => ['nullable', 'string', 'max:500'],
+            ], ['sonstiges.*.max' => '„Sonstiges“ darf höchstens 500 Zeichen lang sein.']);
+
             $this->umfragen->antworten(
                 $umfrage,
                 $request->user(),

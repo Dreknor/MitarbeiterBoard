@@ -387,6 +387,10 @@ class UmfrageService
         $zeilen = $this->antwortZeilen($umfrage->load('fragen.optionen'), $antworten, $sonstiges);
 
         DB::transaction(function () use ($umfrage, $user, $zeilen) {
+            // Erneut unter Sperre prüfen – eine Abgabe genau zum Ende darf nicht nach der Auswertung landen
+            if (! Umfrage::query()->lockForUpdate()->findOrFail($umfrage->id)->laeuft()) {
+                throw ValidationException::withMessages(['umfrage' => 'Die Umfrage läuft nicht (mehr).']);
+            }
             $schonDabei = $this->hatTeilgenommen($umfrage, $user);
 
             if ($schonDabei && $umfrage->anonym) {
@@ -465,6 +469,7 @@ class UmfrageService
         }
 
         DB::transaction(function () use ($umfrage) {
+            Umfrage::query()->lockForUpdate()->findOrFail($umfrage->id); // gleiche Sperrreihenfolge wie antworten()
             $zeile = DB::table('umfrage_puffer')->where('umfrage_id', $umfrage->id)->lockForUpdate()->first();
             if (! $zeile) {
                 return;
@@ -620,7 +625,8 @@ class UmfrageService
     public function teilnahmenOhneErsteller(Umfrage $umfrage): int
     {
         return DB::table('umfrage_teilnahmen')->where('umfrage_id', $umfrage->id)
-            ->when($umfrage->created_by, fn ($q) => $q->where('user_id', '!=', $umfrage->created_by))
+            // geleerte Personen (gelöschte Konten) zählen weiter mit
+            ->when($umfrage->created_by, fn ($q) => $q->where(fn ($w) => $w->whereNull('user_id')->orWhere('user_id', '!=', $umfrage->created_by)))
             ->count();
     }
 

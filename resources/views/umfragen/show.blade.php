@@ -127,7 +127,7 @@
                     <i class="fas fa-user-secret"></i>
                     <div>
                         <p class="font-semibold">Anonyme Umfrage</p>
-                        <p>Ihre Antworten werden <strong>ohne Namen und ohne Uhrzeit</strong> gespeichert und bis zum Ende nur verschlüsselt und mit allen anderen gemischt aufbewahrt. Weder im MitarbeiterBoard noch in der Datenbank lässt sich eine Antwort Ihnen zuordnen – auch nicht durch die Leitung oder Administrator:innen. Festgehalten wird nur, <em>dass</em> Sie teilgenommen haben (damit niemand doppelt abstimmt und Erinnerungen nur an Fehlende gehen).</p>
+                        <p>Ihre Antworten werden <strong>ohne Namen und ohne Uhrzeit</strong> gespeichert und bis zum Ende nur verschlüsselt und mit allen anderen gemischt aufbewahrt. Über das MitarbeiterBoard kann niemand – auch nicht die Leitung oder Administrator:innen im Board – eine Antwort Ihnen zuordnen. Nur wer direkten Zugriff auf den Server hat, könnte mit erheblichem technischem Aufwand Rückschlüsse ziehen. Festgehalten wird nur, <em>dass</em> Sie teilgenommen haben (damit niemand doppelt abstimmt und Erinnerungen nur an Fehlende gehen).</p>
                         <p class="mt-1">Ergebnisse gibt es für alle – auch für die erstellende Person – erst <strong>nach dem Ende</strong> und nur ab {{ Umfrage::MINDEST_ANTWORTEN }} Antworten. Eine abgeschickte Antwort lässt sich nicht mehr ändern.</p>
                     </div>
                 </div>
@@ -288,7 +288,7 @@
                     <div class="umf-dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-absenden">
                         <h3 id="dlg-absenden" class="text-lg font-bold">Anonym absenden?</h3>
                         <p class="text-sm text-gray-600">Ihre Antwort wird ohne Namen gespeichert und lässt sich danach <strong>nicht mehr ändern</strong> – auch nicht von Ihnen.</p>
-                        <div class="flex justify-end gap-2">
+                        <div class="flex flex-wrap justify-end gap-2">
                             <button type="button" class="umf-btn umf-btn-secondary" @click="nachfragen = false">Noch einmal prüfen</button>
                             <button type="button" class="umf-btn umf-btn-primary" @click="bestaetigt = true; nachfragen = false; $nextTick(() => $root.requestSubmit())"><i class="fas fa-paper-plane"></i> Endgültig absenden</button>
                         </div>
@@ -344,7 +344,7 @@
                 @csrf
                 <h3 id="dlg-beenden" class="text-lg font-bold">Umfrage jetzt beenden?</h3>
                 <p class="text-sm text-gray-600">Danach kann niemand mehr antworten. Das lässt sich nicht rückgängig machen.</p>
-                <div class="flex justify-end gap-2">
+                <div class="flex flex-wrap justify-end gap-2">
                     <button type="button" class="umf-btn umf-btn-secondary" @click="dialog = null">Abbrechen</button>
                     <button type="submit" class="umf-btn umf-btn-primary"><i class="fas fa-flag-checkered"></i> Beenden</button>
                 </div>
@@ -358,7 +358,7 @@
                 <h3 id="dlg-reset" class="text-lg font-bold">Alle Antworten löschen?</h3>
                 <p class="text-sm text-gray-600">Alle {{ $stand['teilgenommen'] }} Antworten werden endgültig gelöscht. Danach können Sie die Fragen wieder frei bearbeiten – alle müssen erneut teilnehmen.</p>
                 <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="bestaetigung" value="1" x-model="ok"> Ja, alle Antworten endgültig löschen</label>
-                <div class="flex justify-end gap-2">
+                <div class="flex flex-wrap justify-end gap-2">
                     <button type="button" class="umf-btn umf-btn-secondary" @click="dialog = null">Abbrechen</button>
                     <button type="submit" class="umf-btn umf-btn-danger" :disabled="!ok"><i class="fas fa-undo"></i> Zurücksetzen</button>
                 </div>
@@ -372,7 +372,7 @@
                 @method('DELETE')
                 <h3 id="dlg-loeschen" class="text-lg font-bold">Umfrage löschen?</h3>
                 <p class="text-sm text-gray-600">Die Umfrage „{{ $umfrage->titel }}“ wird mit allen Fragen und {{ $stand['teilgenommen'] }} Antworten endgültig gelöscht.</p>
-                <div class="flex justify-end gap-2">
+                <div class="flex flex-wrap justify-end gap-2">
                     <button type="button" class="umf-btn umf-btn-secondary" @click="dialog = null">Abbrechen</button>
                     <button type="submit" class="umf-btn umf-btn-danger"><i class="far fa-trash-alt"></i> Löschen</button>
                 </div>

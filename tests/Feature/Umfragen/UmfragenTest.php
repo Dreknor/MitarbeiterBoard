@@ -155,6 +155,9 @@ class UmfragenTest extends TestCase
         // Nicht änderbar, kein zweites Mal – und die Eingaben landen nicht in der Sitzung
         $this->teilnehmen($u, $this->anna, $this->antwort($u, 1, [0], 'Zweitversuch'))->assertSessionHasErrors('umfrage')->assertSessionMissing('_old_input');
         $this->assertSame(2, DB::table('umfrage_teilnahmen')->count());
+        $f = $u->fragen()->first();
+        $this->teilnehmen($u, $this->cara, [$f->id => '__sonstiges'], [$f->id => str_repeat('GEHEIM', 100)])
+            ->assertSessionHasErrors()->assertSessionMissing('_old_input');
         $this->actingAs($this->anna)->get(route('umfragen.show', ['umfrage' => $u, 'aendern' => 1]))
             ->assertOk()->assertDontSee('Änderung speichern');
 
@@ -634,6 +637,35 @@ class UmfragenTest extends TestCase
         });
         $pdf = $this->actingAs($this->ich)->get(route('umfragen.export', [$u, 'pdf']))->assertOk()->getContent();
         $this->assertStringContainsString('/Subtype /Image', $pdf);
+    }
+
+    /** @test */
+    public function editor_markup_haelt_alle_abschnitte_im_formular(): void
+    {
+        foreach ([route('umfragen.create', $this->theme), route('umfragen.edit', $this->anlegen())] as $url) {
+            $html = $this->actingAs($this->ich)->get($url)->assertOk()->getContent();
+            $dom = new \DOMDocument();
+            libxml_use_internal_errors(true);
+            $dom->loadHTML('<?xml encoding="utf-8">'.$html);
+            libxml_clear_errors();
+            $xpath = new \DOMXPath($dom);
+            foreach (['umfe-eckdaten', 'umfe-modus', 'umfe-zeitraum', 'umfe-fragen'] as $abschnitt) {
+                $this->assertSame(1, $xpath->query("//*[@x-data][contains(@x-data,'umfrageEditor')]//form//*[@data-tour='$abschnitt']")->length, "$abschnitt liegt nicht im Editor-Formular ($url)");
+            }
+            $this->assertSame(1, $xpath->query("//*[contains(@x-data,'umfrageEditor')]//form//*[contains(@class,'umf-leiste')]")->length, 'Speichern-Leiste außerhalb des Formulars');
+        }
+    }
+
+    /** @test */
+    public function geloeschte_konten_zaehlen_fuer_die_anonyme_mindestzahl(): void
+    {
+        $u = $this->anlegen(['anonym' => true]);
+        foreach ([$this->anna, $this->ben, $this->cara] as $p) {
+            $this->teilnehmen($u, $p, $this->antwort($u));
+        }
+        $this->actingAs($this->ich)->post(route('umfragen.beenden', $u));
+        DB::table('umfrage_teilnahmen')->where('user_id', $this->cara->id)->update(['user_id' => null]);
+        $this->assertNotNull(app(UmfrageService::class)->ergebnisse($u->fresh(), $this->ich));
     }
 
     private function editorDaten(Umfrage $u): array

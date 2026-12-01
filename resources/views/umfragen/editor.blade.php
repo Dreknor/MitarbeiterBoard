@@ -109,7 +109,6 @@
                 <i class="fas fa-eye-slash"></i>
                 <span>Ergebnisse anonymer Umfragen sieht <strong>niemand vor dem Ende</strong> – auch Sie nicht – und nur ab {{ Umfrage::MINDEST_ANTWORTEN }} Antworten (Ihre eigene zählt nicht mit). Sonst ließe sich eine neue Antwort durch Vergleichen zweier Zwischenstände ablesen. Den Stand der Teilnahme („x von y“) sehen Sie jederzeit.</span>
             </p>
-            </div>
         </section>
 
         {{-- Zeitraum --}}
