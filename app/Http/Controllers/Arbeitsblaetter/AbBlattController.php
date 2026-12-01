@@ -592,6 +592,7 @@ class AbBlattController extends Controller
                 $m->id => route('arbeitsblaetter.abbildungen.show', [$blatt, $m->id]),
             ]),
             'wochenplan' => $wochenplan,
+            'geraet' => $blatt->erstellt_von_geraet_id ? trim(($blatt->geraet?->name ?? 'iPad').' ('.($blatt->geraet?->schueler?->vorname ?? '–').')') : null,
             'urls' => [
                 'speichern' => route('arbeitsblaetter.update', $blatt),
                 'daten' => route('arbeitsblaetter.daten', $blatt),

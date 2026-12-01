@@ -12,7 +12,11 @@
         'felder' => $felder,
         'standard' => $standard,
         'darfPflegen' => $darfPflegen,
+        'koppelbar' => $koppelbar,
+        'geraeteAnzahl' => (object) $geraeteAnzahl->all(),
         'urls' => [
+            'geraete' => route('arbeitsblaetter.profile.geraete', '__ID__'),
+            'loesen' => route('arbeitsblaetter.geraete.loesen', '__ID__'),
             'vorschau' => route('arbeitsblaetter.profile.vorschau'),
             'kind' => route('arbeitsblaetter.profile.speichern', '__ID__'),
             'vorlage' => route('arbeitsblaetter.profile.vorlagen.update', '__ID__'),
@@ -45,7 +49,7 @@
     <div class="grid gap-4 lg:grid-cols-3">
         <div class="ab-card lg:col-span-2 overflow-hidden">
             <table class="ab-tabelle">
-                <thead><tr><th>Kind</th><th>Profil</th><th class="w-24"></th></tr></thead>
+                <thead><tr><th>Kind</th><th>Profil</th><th class="w-48"></th></tr></thead>
                 <tbody>
                     <template x-for="kind in kinder" :key="kind.id">
                         <tr>
@@ -60,7 +64,10 @@
                                 </template>
                                 <span class="text-slate-400 text-sm" x-show="!profile[kind.id]">kein Profil</span>
                             </td>
-                            <td class="text-right">
+                            <td class="text-right whitespace-nowrap">
+                                <button type="button" class="ab-btn ab-btn-ghost ab-btn-sm" x-show="darfKoppeln(kind)" @click="ipadOeffnen(kind)" title="iPad der Schulbegleitung koppeln">
+                                    <i class="fas fa-tablet-alt"></i> iPad<span class="ab-chip ml-1" x-show="geraeteAnzahl[kind.id]" x-text="geraeteAnzahl[kind.id]"></span>
+                                </button>
                                 <button type="button" class="ab-btn ab-btn-secondary ab-btn-sm" x-show="darfPflegen" @click="kindOeffnen(kind)">
                                     <i class="fas" :class="profile[kind.id] ? 'fa-pen' : 'fa-plus'"></i> <span x-text="profile[kind.id] ? 'Ändern' : 'Anlegen'"></span>
                                 </button>
@@ -89,6 +96,51 @@
             </div>
         </div>
     </div>
+
+    {{-- iPad der Schulbegleitung koppeln: QR-Code auf dem iPad öffnen, danach passt es Blätter nur für dieses Kind an --}}
+    <template x-if="ipad">
+        <div class="ab-dialog-hintergrund" @keydown.escape.window="ipad = null">
+            <div class="ab-dialog" style="max-width: 40rem" role="dialog" aria-modal="true" aria-labelledby="ab-ipad-titel">
+                <div class="ab-card-body">
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <h2 id="ab-ipad-titel" class="ab-card-title"><i class="fas fa-tablet-alt"></i> <span x-text="'iPad für ' + ipad.kind.name"></span></h2>
+                        <button type="button" class="ab-icon-btn" @click="ipad = null" title="Schließen"><i class="fas fa-times"></i></button>
+                    </div>
+                    <p class="text-sm text-slate-600 mb-3">Die Schulbegleitung fotografiert damit ein Arbeitsblatt und druckt es nach dem Sehprofil des Kindes – ohne eigenen Zugang zum MitarbeiterBoard. Die Blätter erscheinen in der Bibliothek als „über iPad erzeugt – ungeprüft“ mit Ihnen als Ersteller:in.</p>
+
+                    <h3 class="ab-gruppe-titel mt-0">Gekoppelte Geräte</h3>
+                    <p class="text-sm text-slate-500" x-show="!ipad.laedt && !ipad.geraete.length">Noch kein iPad gekoppelt.</p>
+                    <template x-for="g in ipad.geraete" :key="g.id">
+                        <div class="flex items-center justify-between gap-2 py-2 border-b border-slate-100">
+                            <div class="min-w-0 text-sm">
+                                <div class="font-semibold" x-text="g.name"></div>
+                                <div class="text-xs text-slate-500" x-text="g.gekoppelt ? ('gekoppelt am ' + g.gekoppelt_at + ' von ' + (g.verantwortlich || '–') + (g.zuletzt ? ' · zuletzt genutzt ' + g.zuletzt : '')) : ('wartet auf Kopplung bis ' + g.kopplung_bis + ' Uhr')"></div>
+                            </div>
+                            <button type="button" class="ab-btn ab-btn-ghost ab-btn-sm" @click="ipadLoesen(g)"><i class="fas fa-unlink"></i> <span x-text="g.gekoppelt ? 'Lösen' : 'Verwerfen'"></span></button>
+                        </div>
+                    </template>
+
+                    <template x-if="ipad.qr">
+                        <div class="text-center mt-4">
+                            <img :src="ipad.qr" alt="QR-Code zum Koppeln" class="mx-auto" style="width: 220px; height: 220px">
+                            <p class="text-sm mt-2">Mit der Kamera des iPads scannen und in Safari öffnen (gültig bis <span x-text="ipad.bis"></span> Uhr).<br>Danach in Safari „Teilen“ → „Zum Home-Bildschirm“.</p>
+                            <p class="text-xs text-slate-500 mt-1 break-all" x-text="ipad.url"></p>
+                        </div>
+                    </template>
+                    <template x-if="!ipad.qr">
+                        <div class="flex flex-wrap items-end gap-2 mt-4">
+                            <div class="grow">
+                                <label class="ab-label" for="ab-ipad-name">Name des Geräts</label>
+                                <input id="ab-ipad-name" type="text" class="ab-input ab-input-sm" x-model="ipad.name" maxlength="100">
+                            </div>
+                            <button type="button" class="ab-btn ab-btn-primary" @click="ipadKoppeln()" :disabled="ipad.laedt"><i class="fas fa-qrcode"></i> QR-Code zum Koppeln</button>
+                        </div>
+                    </template>
+                    <div class="ab-alert ab-alert-red mt-3" x-show.important="ipad.fehler" role="alert"><i class="fas fa-exclamation-circle mt-0.5"></i><div x-text="ipad.fehler"></div></div>
+                </div>
+            </div>
+        </div>
+    </template>
 
     {{-- Bearbeiten: Werte links, Beispielblatt rechts --}}
     <template x-if="offen">

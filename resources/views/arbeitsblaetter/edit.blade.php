@@ -69,6 +69,10 @@
             <div>Bitte mit dem Original vergleichen: Texte, Lücken, Reihenfolge und Abbildungen. Danach unten <strong>Freigeben</strong>.</div></div>
         <div class="ab-alert ab-alert-gruen" x-show.important="blatt.status === 'freigegeben'"><i class="fas fa-check-circle mt-0.5"></i>
             <div>Freigegeben<span x-show="blatt.pruefer"> von <span x-text="blatt.pruefer"></span></span> am <span x-text="blatt.freigegeben_at"></span>. Änderungen machen vorhandene Fassungen veraltet – danach erneut freigeben.</div></div>
+        <template x-if="blatt.geraet">
+            <div class="ab-alert ab-alert-amber"><i class="fas fa-tablet-alt mt-0.5"></i>
+                <div>Über das iPad <span x-text="blatt.geraet"></span> von der Schulbegleitung erzeugt und ohne Prüfung gedruckt. Änderungen hier machen die Fassung veraltet – das iPad setzt sie beim nächsten Öffnen neu.</div></div>
+        </template>
         <template x-if="blatt.wochenplan">
             <div class="ab-alert ab-alert-blue"><i class="fas fa-calendar-week mt-0.5"></i>
                 <div>Aus dem Wochenplan <strong x-text="blatt.wochenplan.plan"></strong> (<span x-text="blatt.wochenplan.klasse"></span>), Datei „<span x-text="blatt.wochenplan.datei"></span>“.

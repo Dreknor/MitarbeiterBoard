@@ -8,6 +8,8 @@
  *   Live-Vorschau (gleiche Blade-Vorlage wie das PDF), Speichern mit `version` (409-Dialog), Freigabe.
  * - Alpine "abProfile": Sehprofile je Kind und Profil-Vorlagen mit Live-Beispielblatt.
  * - Alpine "abEinstellungen": Vorschau des Ablagepfads, Verbindungen prüfen.
+ * - iPad der Schulbegleitung (`/ab-ipad`, ohne App-Layout): nutzt "abErfassung" und "abSchnellStatus"
+ *   mit Geräte-URLs; Alpine kommt dort aus sidebar.js.
  *
  * Alpine wird von sidebar.js global bereitgestellt und erst bei window.load gestartet.
  */
@@ -574,7 +576,8 @@ function registerComponents(Alpine) {
         fehler: '',
         vorschau: '',
         // Bildprüfung: die KI-Boxen sind ungenau – vor dem Setzen kurz ansehen (abschaltbar, je Browser)
-        pruefAn: speicherLesen('arbeitsblaetter.bildpruefung') !== 'aus',
+        // iPad der Schulbegleitung: immer prüfen (`pruefungImmer`)
+        pruefAn: !!konfig.pruefungImmer || speicherLesen('arbeitsblaetter.bildpruefung') !== 'aus',
         pruefliste: [],
         pruefSpeichert: false,
         schritte: [
@@ -1382,6 +1385,9 @@ function registerComponents(Alpine) {
             felder: konfig.felder,
             standard: konfig.standard,
             darfPflegen: konfig.darfPflegen,
+            koppelbar: konfig.koppelbar || [],
+            geraeteAnzahl: konfig.geraeteAnzahl || {},
+            ipad: null,                     // {kind, geraete, qr, url, bis, name, laedt, fehler}
             urls: konfig.urls,
             offen: null,                    // {art: 'kind'|'vorlage', id, name, vorlage_id, aktiv, werte}
             fehler: '',
@@ -1488,6 +1494,70 @@ function registerComponents(Alpine) {
                     this.offen = null;
                 } catch (err) {
                     this.fehler = err.message;
+                }
+            },
+
+            /* iPad der Schulbegleitung: QR-Code zum Koppeln, gekoppelte Geräte lösen */
+            darfKoppeln(kind) {
+                return this.koppelbar.includes(kind.id) && !!this.profile[kind.id]?.aktiv;
+            },
+
+            async ipadOeffnen(kind) {
+                this.ipad = { kind, geraete: [], qr: '', url: '', bis: '', name: 'iPad', laedt: true, fehler: '' };
+                try {
+                    this.ipad.geraete = (await anfrage(this.urls.geraete.replace('__ID__', kind.id))).geraete;
+                } catch (err) {
+                    this.ipad.fehler = err.message;
+                } finally {
+                    this.ipad.laedt = false;
+                }
+            },
+
+            ipadZaehlen() {
+                if (!this.ipad) return;
+                this.geraeteAnzahl = { ...this.geraeteAnzahl, [this.ipad.kind.id]: this.ipad.geraete.filter((g) => g.gekoppelt).length };
+            },
+
+            async ipadKoppeln() {
+                this.ipad.laedt = true;
+                this.ipad.fehler = '';
+                try {
+                    const antwort = await anfrage(this.urls.geraete.replace('__ID__', this.ipad.kind.id), { methode: 'POST', daten: { name: this.ipad.name } });
+                    Object.assign(this.ipad, { qr: antwort.qr, url: antwort.url, bis: antwort.bis, geraete: antwort.geraete });
+                    this.ipad.bekannt = antwort.geraete.filter((g) => g.gekoppelt).map((g) => g.id);
+                    // bis das iPad den Code geöffnet hat, regelmäßig nachsehen (danach verschwindet der QR-Code)
+                    const ipad = this.ipad;
+                    const timer = setInterval(() => {
+                        if (this.ipad !== ipad || !ipad.qr) { clearInterval(timer); return; }
+                        this.ipadAktualisieren();
+                    }, 4000);
+                } catch (err) {
+                    this.ipad.fehler = err.message;
+                } finally {
+                    this.ipad.laedt = false;
+                }
+            },
+
+            async ipadAktualisieren() {
+                try {
+                    this.ipad.geraete = (await anfrage(this.urls.geraete.replace('__ID__', this.ipad.kind.id))).geraete;
+                    if (this.ipad.geraete.some((g) => g.gekoppelt && !this.ipad.bekannt?.includes(g.id))) this.ipad.qr = '';
+                    this.ipadZaehlen();
+                } catch (err) {
+                    this.ipad.fehler = err.message;
+                }
+            },
+
+            async ipadLoesen(g) {
+                if (!confirm(g.gekoppelt ? `Kopplung von „${g.name}“ lösen? Das iPad kann danach keine Blätter mehr anpassen.` : 'Wartende Kopplung verwerfen?')) return;
+                try {
+                    const antwort = await anfrage(this.urls.loesen.replace('__ID__', g.id), { methode: 'DELETE' });
+                    this.ipad.geraete = antwort.geraete;
+                    this.ipad.qr = '';
+                    this.ipadZaehlen();
+                    this.meldung = antwort.meldung;
+                } catch (err) {
+                    this.ipad.fehler = err.message;
                 }
             },
         };

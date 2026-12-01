@@ -135,6 +135,29 @@ Route::prefix('time_recording')->middleware('time_recording.terminal')->group(ca
     Route::post('storeSecret', [TimeRecordingController::class, 'storeSecret'])->middleware('throttle:10,1')->name('time_recording.storeSecret');
 });
 
+/*
+ * Angepasste Arbeitsblätter auf dem gekoppelten iPad eines Kindes (Schulbegleitung ohne Board-Zugang).
+ * Kopplung per QR-Code (kurzlebig), danach Cookie-Token → Middleware `ab.geraet`.
+ */
+Route::get('ab-ipad/koppeln/{token}', [\App\Http\Controllers\Arbeitsblaetter\AbGeraetController::class, 'koppeln'])
+    ->where('token', '[A-Za-z0-9]{20,100}')->middleware('throttle:10,1')->name('ab-geraet.koppeln');
+Route::prefix('ab-ipad')->name('ab-geraet.')->middleware(['ab.geraet', 'throttle:300,1'])->group(function () {
+    $g = \App\Http\Controllers\Arbeitsblaetter\AbGeraetController::class;
+    Route::get('/', [$g, 'start'])->name('start');
+    Route::post('blaetter', [$g, 'store'])->name('store');
+    Route::get('fassungen/{fassung}', [$g, 'fassung'])->whereNumber('fassung')->name('fassung');
+    Route::prefix('blaetter/{blatt}')->whereNumber('blatt')->group(function () use ($g) {
+        Route::get('/', [$g, 'blatt'])->name('blatt');
+        Route::get('daten', [$g, 'daten'])->name('daten');
+        Route::put('/', [$g, 'speichern'])->name('speichern');
+        Route::post('fertig', [$g, 'fertig'])->name('fertig');
+        Route::post('erkennen/ausfuehren', [$g, 'erkennenAusfuehren'])->name('ausfuehren');
+        Route::post('abbildungen', [$g, 'abbildungStore'])->name('abbildung.store');
+        Route::get('abbildungen/{media}', [$g, 'abbildung'])->whereNumber('media')->name('abbildung');
+        Route::get('originale/{media}', [$g, 'original'])->whereNumber('media')->name('original');
+    });
+});
+
 
 Route::group([
     'middleware' => ['auth'],
@@ -1154,6 +1177,9 @@ Route::group([
                         Route::post('profile/vorschau', [$p, 'vorschau'])->name('profile.vorschau');
                         Route::put('profile/kinder/{schueler}', [$p, 'speichern'])->whereNumber('schueler')->name('profile.speichern');
                         Route::delete('profile/kinder/{schueler}', [$p, 'entfernen'])->whereNumber('schueler')->name('profile.entfernen');
+                        Route::get('profile/kinder/{schueler}/geraete', [$p, 'geraete'])->whereNumber('schueler')->name('profile.geraete');
+                        Route::post('profile/kinder/{schueler}/geraete', [$p, 'geraetKoppeln'])->whereNumber('schueler')->name('profile.geraete.koppeln');
+                        Route::delete('geraete/{geraet}', [$p, 'geraetLoesen'])->whereNumber('geraet')->name('geraete.loesen');
                         Route::post('profile/vorlagen', [$p, 'vorlageSpeichern'])->name('profile.vorlagen.store');
                         Route::put('profile/vorlagen/{vorlage}', [$p, 'vorlageSpeichern'])->whereNumber('vorlage')->name('profile.vorlagen.update');
                         Route::delete('profile/vorlagen/{vorlage}', [$p, 'vorlageLoeschen'])->whereNumber('vorlage')->name('profile.vorlagen.destroy');

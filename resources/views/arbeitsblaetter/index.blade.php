@@ -85,6 +85,7 @@
                         @if($blatt->fach)<span><i class="fas fa-book"></i> {{ $blatt->fach->name }}</span>@endif
                         @if($blatt->klassenstufe)<span><i class="fas fa-layer-group"></i> Klasse {{ $blatt->klassenstufe }}</span>@endif
                         @if($blatt->quelle === 'wochenplan')<span><i class="fas fa-calendar-week"></i> Wochenplan</span>@endif
+                        @if($blatt->erstellt_von_geraet_id)<span class="text-amber-700"><i class="fas fa-tablet-alt"></i> über iPad{{ $blatt->geraet?->schueler ? ' von '.$blatt->geraet->schueler->vorname : '' }} erzeugt – ungeprüft</span>@endif
                         @if($blatt->fassungen_count)<span><i class="fas fa-copy"></i> {{ $blatt->fassungen_count }} {{ $blatt->fassungen_count === 1 ? 'Fassung' : 'Fassungen' }}</span>@endif
                     </div>
                     <div class="ab-meta mt-auto">

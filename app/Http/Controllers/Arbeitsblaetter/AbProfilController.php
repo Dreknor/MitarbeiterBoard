@@ -3,13 +3,16 @@
 namespace App\Http\Controllers\Arbeitsblaetter;
 
 use App\Http\Controllers\Controller;
+use App\Models\Arbeitsblaetter\AbGeraet;
 use App\Models\Arbeitsblaetter\AbProfilVorlage;
 use App\Models\Arbeitsblaetter\AngepasstesBlatt;
 use App\Models\Arbeitsblaetter\Sehprofil;
 use App\Models\Schueler;
+use App\Services\Arbeitsblaetter\AbGeraetService;
 use App\Services\Arbeitsblaetter\AbSatzService;
 use App\Services\Arbeitsblaetter\SehprofilService;
 use App\Support\AbProfil;
+use App\Support\QrCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -52,6 +55,9 @@ class AbProfilController extends Controller
             ]),
             'vorlagen' => $this->profile->vorlagen(),
             'darfPflegen' => $user->can('manage', Sehprofil::class),
+            'koppelbar' => $schueler->filter(fn ($s) => app(AbGeraetService::class)->darfKoppeln($user, $s))->pluck('id')->values(),
+            'geraeteAnzahl' => AbGeraet::whereIn('schueler_id', $schueler->pluck('id'))->whereNotNull('token_hash')->whereNull('geloest_at')
+                ->selectRaw('schueler_id, count(*) as anzahl')->groupBy('schueler_id')->pluck('anzahl', 'schueler_id'),
             'felder' => AbProfil::FELDER,
             'standard' => AbProfil::standard(),
             'schriften' => collect(AbProfil::SCHRIFTEN)->mapWithKeys(fn ($name, $schluessel) => [$schluessel => \App\Services\Arbeitsblaetter\AbSatzService::schriftLabel($schluessel)])->all(),
@@ -142,6 +148,48 @@ class AbProfilController extends Controller
         }
 
         return response()->json(['meldung' => 'Vorlage gelöscht.']);
+    }
+
+    // ─── iPad der Schulbegleitung koppeln ─────────────────────────────────────
+
+    /** Gekoppelte und wartende iPads eines Kindes. */
+    public function geraete(Request $request, Schueler $schueler, AbGeraetService $geraete): JsonResponse
+    {
+        abort_unless($geraete->darfKoppeln($request->user(), $schueler), 403);
+
+        return response()->json(['geraete' => $geraete->geraeteFuer($schueler->id)->map(fn ($g) => $geraete->alsArray($g))->values()]);
+    }
+
+    /** Neue Kopplung: QR-Code (gilt {@see AbGeraet::KOPPLUNG_MINUTEN} Minuten) zum Öffnen auf dem iPad. */
+    public function geraetKoppeln(Request $request, Schueler $schueler, AbGeraetService $geraete): JsonResponse
+    {
+        abort_unless($geraete->darfKoppeln($request->user(), $schueler), 403);
+        $daten = $request->validate(['name' => 'nullable|string|max:100']);
+
+        $ergebnis = $geraete->kopplungStarten($schueler, $request->user(), $daten['name'] ?? null);
+        if (is_string($ergebnis)) {
+            return response()->json(['message' => $ergebnis], 422);
+        }
+        [$geraet, $token] = $ergebnis;
+        $url = route('ab-geraet.koppeln', $token);
+
+        return response()->json([
+            'url' => $url,
+            'qr' => QrCode::dataUri($url, 260),
+            'bis' => $geraet->kopplung_bis->format('H:i'),
+            'geraete' => $geraete->geraeteFuer($schueler->id)->map(fn ($g) => $geraete->alsArray($g))->values(),
+        ]);
+    }
+
+    public function geraetLoesen(Request $request, AbGeraet $geraet, AbGeraetService $geraete): JsonResponse
+    {
+        abort_unless($geraet->schueler && $geraete->darfKoppeln($request->user(), $geraet->schueler), 403);
+        $geraete->loesen($geraet);
+
+        return response()->json([
+            'meldung' => 'Die Kopplung wurde gelöst – das iPad kann keine Blätter mehr anpassen.',
+            'geraete' => $geraete->geraeteFuer($geraet->schueler_id)->map(fn ($g) => $geraete->alsArray($g))->values(),
+        ]);
     }
 
     private function nurFelder(array $werte): array

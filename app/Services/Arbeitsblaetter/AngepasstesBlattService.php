@@ -91,6 +91,7 @@ class AngepasstesBlattService
                 'ki_seiten' => $eingang['seitenzahl'] ?? null,
                 'textebene' => $eingang['textebene'] ?? null,
                 'erstellt_von' => $user?->id,
+                'erstellt_von_geraet_id' => $daten['erstellt_von_geraet_id'] ?? null,
             ]);
 
             foreach ($eingang['seiten'] as $seite) {
@@ -583,8 +584,11 @@ class AngepasstesBlattService
         });
     }
 
-    /** Freigabe nach der Prüfung; im Wochenplan entstehen danach die Fassungen der Profilkinder. */
-    public function freigeben(AngepasstesBlatt $blatt, User $user): AngepasstesBlatt
+    /**
+     * Freigabe nach der Prüfung; im Wochenplan entstehen danach die Fassungen der Profilkinder.
+     * Ohne Person (iPad der Schulbegleitung) bleibt `geprueft_von` leer – das Blatt gilt als ungeprüft.
+     */
+    public function freigeben(AngepasstesBlatt $blatt, ?User $user): AngepasstesBlatt
     {
         if (empty($blatt->strukturGueltig()['bausteine'])) {
             throw new AbQuellenFehler('Ein leeres Blatt kann nicht freigegeben werden.');
@@ -592,7 +596,7 @@ class AngepasstesBlattService
 
         $blatt->update([
             'status' => AngepasstesBlatt::FREIGEGEBEN,
-            'geprueft_von' => $user->id,
+            'geprueft_von' => $user?->id,
             'freigegeben_at' => now(),
             'fehler' => null,
             // Schnellmodus gibt ohne Prüfung frei – Hinweise der Erkennung bleiben dort sichtbar
@@ -728,7 +732,7 @@ class AngepasstesBlattService
      */
     public function bibliothek(User $user, array $filter, int $proSeite = 24): LengthAwarePaginator
     {
-        $query = AngepasstesBlatt::query()->with(['fach', 'ersteller'])->withCount('fassungen');
+        $query = AngepasstesBlatt::query()->with(['fach', 'ersteller', 'geraet.schueler'])->withCount('fassungen');
 
         if (($q = trim((string) ($filter['q'] ?? ''))) !== '') {
             $query->where('titel', 'like', '%'.str_replace(['%', '_'], ['\%', '\_'], $q).'%');

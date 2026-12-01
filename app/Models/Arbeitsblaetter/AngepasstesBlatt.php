@@ -47,7 +47,7 @@ class AngepasstesBlatt extends Model implements HasMedia
 
     protected $fillable = [
         'titel', 'titel_automatisch', 'wp_fach_id', 'klassenstufe', 'quelle', 'quelle_wp_datei_id',
-        'status', 'struktur', 'version', 'erstellt_von', 'geprueft_von', 'freigegeben_at',
+        'status', 'struktur', 'version', 'erstellt_von', 'erstellt_von_geraet_id', 'geprueft_von', 'freigegeben_at',
         'ki_anbieter', 'ki_modell', 'ki_seiten', 'ki_hinweise', 'schnell_ziele', 'textebene', 'fehler', 'erinnert_at',
     ];
 
@@ -80,6 +80,12 @@ class AngepasstesBlatt extends Model implements HasMedia
     public function ersteller()
     {
         return $this->belongsTo(User::class, 'erstellt_von');
+    }
+
+    /** Über ein gekoppeltes iPad (Schulbegleitung) erzeugt – ohne Prüfung durch eine Lehrkraft. */
+    public function geraet()
+    {
+        return $this->belongsTo(AbGeraet::class, 'erstellt_von_geraet_id');
     }
 
     public function pruefer()
