@@ -142,7 +142,8 @@
 
                     {{-- Name & Nummer --}}
                     <div class="flex-1 min-w-0">
-                        <span class="font-medium text-sm text-gray-800 truncate block">{{ $room->name }}</span>
+                        <a href="{{ url('rooms/rooms/'.$room->id) }}" class="font-medium text-sm truncate block hover:underline"
+                           title="Raumplan von {{ $room->name }} öffnen">{{ $room->name }}</a>
                         @if($room->room_number)
                             <span class="text-xs text-gray-400">Nr. {{ $room->room_number }}</span>
                         @endif

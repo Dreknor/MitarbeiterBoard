@@ -13,8 +13,28 @@ class WpAufgabe extends Model
 
     protected $table = 'wp_aufgaben';
 
+    /**
+     * Schnellauswahl für das optionale Aufgaben-Symbol (Arbeitsform/Material). Alle Zeichen haben eine
+     * Strichzeichnung in {@see WpFach::emojiToSvgDataUri()}, damit DomPDF sie drucken kann.
+     */
+    public const SYMBOLE = [
+        '✏️' => 'schreiben',
+        '📖' => 'lesen',
+        '📄' => 'Arbeitsblatt',
+        '📒' => 'Heft',
+        '✂️' => 'ausschneiden',
+        '🎨' => 'malen',
+        '🔢' => 'rechnen',
+        '👂' => 'zuhören',
+        '🗣️' => 'sprechen',
+        '👥' => 'mit Partner',
+        '🧩' => 'Lernspiel',
+        '💻' => 'Computer/Tablet',
+        '⭐' => 'Stern',
+    ];
+
     protected $fillable = [
-        'wp_plan_fach_id', 'aufgabe', 'dauer', 'niveau', 'link', 'freiwillig', 'freiarbeit', 'sort_order',
+        'wp_plan_fach_id', 'aufgabe', 'symbol', 'dauer', 'niveau', 'link', 'freiwillig', 'freiarbeit', 'sort_order',
         'synced_from_id', 'angepasst', 'paed_diary_task_id',
     ];
 
@@ -53,6 +73,25 @@ class WpAufgabe extends Model
     public function statusEintraege()
     {
         return $this->hasMany(WpAufgabeStatus::class, 'wp_aufgabe_id');
+    }
+
+    /** Leeres Symbol → null, sonst getrimmt (höchstens 40 Zeichen, validiert im Request). */
+    public static function symbolBereinigen(?string $symbol): ?string
+    {
+        $symbol = trim((string) $symbol);
+
+        return $symbol === '' ? null : mb_substr($symbol, 0, 40);
+    }
+
+    /**
+     * Symbol für DomPDF: bekannte Emojis als einfarbige Zeichnung, sonst als Text.
+     * Statisch, damit auch die Beispiel-Aufgaben der Formatvorlagen-Vorschau (stdClass) es nutzen können.
+     */
+    public static function symbolAlsPdfHtml(?string $symbol, int $groesse = 18): string
+    {
+        $symbol = trim((string) $symbol);
+
+        return $symbol === '' ? '' : WpFach::zeichenAlsPdfHtml($symbol, null, $groesse);
     }
 
     public function isSynced(): bool

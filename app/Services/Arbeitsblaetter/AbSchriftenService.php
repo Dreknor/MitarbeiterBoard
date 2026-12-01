@@ -38,8 +38,11 @@ class AbSchriftenService
 
     public const QUELLE_URL = 'https://downloads.sourceforge.net/corefonts/';
 
-    /** Zusätzliche, optionale Schriften (nur aus Ordner/System, nicht zum Laden): Comic Sans für Wochenpläne. */
-    public const ZUSATZ = ['comic.ttf', 'comicbd.ttf'];
+    /**
+     * Zusätzliche, optionale Schriften (nur aus Ordner/System, nicht zum Laden) für Wochenpläne:
+     * Comic Sans und die Schulausgangsschrift (Namen wie in config('wochenplan.schulschrift')).
+     */
+    public const ZUSATZ = ['comic.ttf', 'comicbd.ttf', 'schulausgangsschrift.ttf', 'schulausgangsschrift-fett.ttf'];
 
     /** Übliche Schriftordner auf Servern. */
     public const SYSTEM_ORDNER = [

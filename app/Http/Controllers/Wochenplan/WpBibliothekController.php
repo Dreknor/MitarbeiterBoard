@@ -52,6 +52,7 @@ class WpBibliothekController extends Controller
                 ->map(fn (WpBaustein $b) => [
                     'id' => $b->id,
                     'aufgabe' => $b->aufgabe,
+                    'symbol' => $b->symbol,
                     'dauer' => $b->dauer,
                     'niveau' => $b->niveau,
                     'link' => $b->link,
@@ -69,6 +70,7 @@ class WpBibliothekController extends Controller
         $this->authorize('create', WpPlan::class);
         $daten = $request->validate([
             'aufgabe' => 'required|string|max:2000',
+            'symbol' => 'nullable|string|max:40',
             'dauer' => 'nullable|string|max:50',
             'niveau' => 'nullable|integer|in:1,2,3',
             'link' => 'nullable|url:http,https|max:500',
@@ -94,6 +96,7 @@ class WpBibliothekController extends Controller
             'klassenstufe' => WochenplanService::klassenstufe($klasse),
             'aufgabe' => $wpAufgabe->aufgabe,
         ], [
+            'symbol' => $wpAufgabe->symbol,
             'dauer' => $wpAufgabe->dauer,
             'niveau' => $wpAufgabe->niveau,
             'link' => $wpAufgabe->link,

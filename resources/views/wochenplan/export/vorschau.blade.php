@@ -215,7 +215,7 @@
                         <td class="td-aufgaben">
                             @forelse($planFach->aufgaben->sortBy(fn ($a) => $a->freiarbeit ? 1 : 0) as $aufgabe)
                                 <div class="aufgabe-zeile">
-                                    @if($aufgabe->freiarbeit)<em>Freiarbeit:</em> @endif{{ $aufgabe->freiwillig ? '* ' : '' }}{{ $aufgabe->aufgabe }}
+                                    @if($aufgabe->freiarbeit)<em>Freiarbeit:</em> @endif{{ $aufgabe->freiwillig ? '* ' : '' }}@if($aufgabe->symbol)<span style="font-size:1.15em;">{{ $aufgabe->symbol }}</span> @endif{{ $aufgabe->aufgabe }}
                                     @if($aufgabe->dauer)
                                         <span class="dauer">({{ $aufgabe->dauer }})</span>
                                     @endif

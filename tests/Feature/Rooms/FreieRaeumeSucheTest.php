@@ -193,4 +193,69 @@ class FreieRaeumeSucheTest extends TestCase
             ->assertSee('value="09:45"', false)
             ->assertSee("switchTab('single');", false);
     }
+
+    /** @test */
+    public function suchergebnis_bietet_schnellbuchung_nur_mit_buchungsrecht(): void
+    {
+        $raum = Room::factory()->create(['name' => 'Musikraum']);
+        $url  = 'rooms/rooms?datum=2026-11-30&von=09:15&bis=09:45';
+
+        $this->actingAsWithPermission('view roomBooking');
+        $this->get($url)->assertOk()->assertDontSee('name="schnellbuchung"', false);
+
+        $this->actingAsWithPermission('view roomBooking', 'create roomBooking');
+        $this->get($url)
+            ->assertOk()
+            ->assertSee('name="schnellbuchung"', false)
+            ->assertSee('name="booking_date" value="2026-11-30"', false)
+            ->assertSee('name="start" value="09:15"', false)
+            ->assertSee('name="end" value="09:45"', false);
+    }
+
+    /** @test */
+    public function raumname_in_der_uebersicht_verlinkt_den_raum(): void
+    {
+        $this->actingAsWithPermission('view roomBooking');
+        $raum = Room::factory()->create(['name' => 'Musikraum']);
+
+        $this->get('rooms/rooms')
+            ->assertOk()
+            ->assertSee('title="Raumplan von Musikraum öffnen">Musikraum</a>', false);
+    }
+
+    /** @test */
+    public function schnellbuchung_legt_einzeltermin_an_und_kehrt_zur_suche_zurueck(): void
+    {
+        $this->actingAsWithPermission('view roomBooking', 'create roomBooking');
+        $raum  = Room::factory()->create(['name' => 'Musikraum']);
+        $suche = url('rooms/rooms?datum=2026-11-30&von=09:15&bis=09:45');
+
+        $this->from($suche)->post('rooms/bookings', [
+            'room_id' => $raum->id, 'is_recurring' => 0, 'booking_date' => '2026-11-30',
+            'start' => '09:15', 'end' => '09:45', 'name' => 'Elterngespräch', 'schnellbuchung' => 1,
+        ])
+            ->assertRedirect($suche)
+            ->assertSessionHas('type', 'success')
+            ->assertSessionHas('Meldung', fn ($m) => str_contains($m, 'Musikraum') && str_contains($m, 'Elterngespräch'));
+
+        $this->assertDatabaseHas('room_bookings', [
+            'room_id' => $raum->id, 'is_recurring' => false, 'name' => 'Elterngespräch', 'users_id' => auth()->id(),
+        ]);
+        $this->assertSame([], $this->freieIds($this->suche('09:15', '09:45')));
+    }
+
+    /** @test */
+    public function schnellbuchung_mit_kollision_fuehrt_zur_raumseite(): void
+    {
+        $this->actingAsWithPermission('view roomBooking', 'create roomBooking');
+        $raum = Room::factory()->create();
+        $wiederkehrend = RoomBooking::factory()->create(['room_id' => $raum->id, 'weekday' => 1, 'start' => '09:00', 'end' => '10:00']);
+
+        $this->from(url('rooms/rooms?datum=2026-11-30&von=09:15&bis=09:45'))->post('rooms/bookings', [
+            'room_id' => $raum->id, 'is_recurring' => 0, 'booking_date' => '2026-11-30',
+            'start' => '09:15', 'end' => '09:45', 'name' => 'Test', 'schnellbuchung' => 1,
+        ])
+            ->assertRedirect(url('rooms/rooms/' . $raum->id . '/B/2026-11-30'))
+            ->assertSessionHas('colliding_booking_id', $wiederkehrend->id);
+    }
 }

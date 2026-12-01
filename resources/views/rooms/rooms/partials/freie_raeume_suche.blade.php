@@ -120,27 +120,71 @@
             @if($suche['frei']->isEmpty())
                 <p class="text-sm text-gray-500">Im gewählten Zeitraum ist leider kein buchbarer Raum frei.</p>
             @else
-                <div class="rounded-xl border border-green-200 divide-y divide-green-100 overflow-hidden">
+                @php $darfBuchen = auth()->user()->canAny(['create roomBooking', 'manage rooms']); @endphp
+                @if($darfBuchen)
+                    <p class="mb-2 text-xs text-gray-500">Tipp: Mit „Buchen“ reservierst du den Raum direkt für diesen Zeitraum – ein Klick auf den Namen öffnet den Raumplan.</p>
+                @endif
+                <div class="rounded-xl border border-green-200 divide-y divide-green-100 overflow-hidden"
+                     x-data="{ offen: null }">
                     @foreach($suche['frei'] as $eintrag)
-                        @php $raum = $eintrag['room']; @endphp
-                        <div class="flex items-center gap-3 px-4 py-2.5 bg-green-50/40">
-                            <span class="shrink-0 w-2 h-2 rounded-full bg-green-400"></span>
-                            <div class="flex-1 min-w-0">
-                                <span class="font-medium text-sm text-gray-800 truncate block">{{ $raum->name }}</span>
-                                <span class="text-xs text-gray-500">
-                                    @if($raum->room_number)Nr. {{ $raum->room_number }} · @endif
-                                    @if(!$eintrag['frei_ab'] && !$eintrag['frei_bis'])
-                                        ganzer Tag frei
-                                    @else
-                                        frei {{ $eintrag['frei_ab'] ? 'ab '.$eintrag['frei_ab'] : 'vorher' }}
-                                        {{ $eintrag['frei_bis'] ? 'bis '.$eintrag['frei_bis'] : 'bis Tagesende' }}
-                                    @endif
-                                </span>
+                        @php
+                            $raum     = $eintrag['room'];
+                            $raumUrl  = url('rooms/rooms/'.$raum->id.'/'.$wocheUrl.'/'.$datumStr).'?'.http_build_query(['von' => $suche['von'], 'bis' => $suche['bis']]);
+                        @endphp
+                        <div class="bg-green-50/40" data-testid="freier-raum-{{ $raum->id }}">
+                            <div class="flex items-center gap-3 px-4 py-2.5">
+                                <span class="shrink-0 w-2 h-2 rounded-full bg-green-400"></span>
+                                <div class="flex-1 min-w-0">
+                                    <a href="{{ $raumUrl }}" class="font-medium text-sm truncate block hover:underline" title="Raumplan von {{ $raum->name }} öffnen">{{ $raum->name }}</a>
+                                    <span class="text-xs text-gray-500">
+                                        @if($raum->room_number)Nr. {{ $raum->room_number }} · @endif
+                                        @if(!$eintrag['frei_ab'] && !$eintrag['frei_bis'])
+                                            ganzer Tag frei
+                                        @else
+                                            frei {{ $eintrag['frei_ab'] ? 'ab '.$eintrag['frei_ab'] : 'vorher' }}
+                                            {{ $eintrag['frei_bis'] ? 'bis '.$eintrag['frei_bis'] : 'bis Tagesende' }}
+                                        @endif
+                                    </span>
+                                </div>
+                                @if($darfBuchen)
+                                    <button type="button"
+                                            @click="offen = (offen === {{ $raum->id }} ? null : {{ $raum->id }}); if (offen) $nextTick(() => $refs['name{{ $raum->id }}']?.focus())"
+                                            :aria-expanded="offen === {{ $raum->id }}"
+                                            class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-green-600 text-white hover:bg-green-700 border-0">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                                        </svg>
+                                        Buchen
+                                    </button>
+                                @endif
                             </div>
-                            <a href="{{ url('rooms/rooms/'.$raum->id.'/'.$wocheUrl.'/'.$datumStr) }}?{{ http_build_query(['von' => $suche['von'], 'bis' => $suche['bis']]) }}"
-                               class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-green-600 text-white hover:bg-green-700">
-                                Buchen
-                            </a>
+                            @if($darfBuchen)
+                                <form method="post" action="{{ url('rooms/bookings') }}" x-show="offen === {{ $raum->id }}" x-cloak
+                                      class="px-4 pb-3 pt-1">
+                                    @csrf
+                                    <input type="hidden" name="room_id" value="{{ $raum->id }}">
+                                    <input type="hidden" name="is_recurring" value="0">
+                                    <input type="hidden" name="booking_date" value="{{ $datumStr }}">
+                                    <input type="hidden" name="start" value="{{ $suche['von'] }}">
+                                    <input type="hidden" name="end" value="{{ $suche['bis'] }}">
+                                    <input type="hidden" name="schnellbuchung" value="1">
+                                    <label for="schnell_name_{{ $raum->id }}" class="block text-xs font-medium text-gray-600 mb-1">
+                                        Bezeichnung für {{ $suche['datum']->locale('de')->isoFormat('dd, DD.MM.') }}, {{ $suche['von'] }}–{{ $suche['bis'] }} Uhr
+                                    </label>
+                                    <div class="flex flex-col sm:flex-row gap-2">
+                                        <input id="schnell_name_{{ $raum->id }}" x-ref="name{{ $raum->id }}" type="text" name="name" maxlength="60" required
+                                               placeholder="z.B. Teammeeting"
+                                               class="flex-1 min-w-0 rounded-xl border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
+                                        <button type="submit"
+                                                class="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-xl shadow-sm border-0">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                                            </svg>
+                                            Jetzt buchen
+                                        </button>
+                                    </div>
+                                </form>
+                            @endif
                         </div>
                     @endforeach
                 </div>

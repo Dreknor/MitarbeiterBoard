@@ -117,7 +117,7 @@ function registerWochenplanComponents(Alpine) {
             return this.config.faecher.filter((f) => !vorhanden.includes(f.id));
         },
         niveauName(n) { return this.config.niveaus[n] || ''; },
-        leereAufgabe() { return { aufgabe: '', dauer: '', niveau: '', link: '', freiwillig: false, freiarbeit: false, offen: false }; },
+        leereAufgabe() { return { aufgabe: '', symbol: '', dauer: '', niveau: '', link: '', freiwillig: false, freiarbeit: false, offen: false }; },
 
         metaZuruecksetzen() {
             this.meta = {
@@ -232,7 +232,7 @@ function registerWochenplanComponents(Alpine) {
         async aufgabeAnlegen(fach) {
             const f = this.neu[fach.id];
             if (!f || !f.aufgabe.trim()) return;
-            const body = { aufgabe: f.aufgabe, dauer: f.dauer || null, niveau: f.niveau || null, link: f.link || null, freiwillig: !!f.freiwillig, freiarbeit: !!f.freiarbeit };
+            const body = { aufgabe: f.aufgabe, symbol: f.symbol || null, dauer: f.dauer || null, niveau: f.niveau || null, link: f.link || null, freiwillig: !!f.freiwillig, freiarbeit: !!f.freiarbeit };
             const daten = await this.senden('POST', `${this.basis}/faecher/${fach.id}/aufgaben`, body);
             if (daten) {
                 this.neu[fach.id] = { ...this.leereAufgabe(), offen: true };
@@ -240,14 +240,14 @@ function registerWochenplanComponents(Alpine) {
             }
         },
         aufgabeStarten(a) {
-            this.bearbeiten = { id: a.id, aufgabe: a.aufgabe, dauer: a.dauer || '', niveau: a.niveau || '', link: a.link || '', freiwillig: !!a.freiwillig, freiarbeit: !!a.freiarbeit, basis: a.aufgabe };
+            this.bearbeiten = { id: a.id, aufgabe: a.aufgabe, symbol: a.symbol || '', dauer: a.dauer || '', niveau: a.niveau || '', link: a.link || '', freiwillig: !!a.freiwillig, freiarbeit: !!a.freiarbeit, basis: a.aufgabe };
             this.$nextTick(() => document.getElementById(`wp-edit-${a.id}`)?.focus());
         },
         async aufgabeSpeichern() {
             const b = this.bearbeiten;
             if (!b || !b.aufgabe.trim()) return;
             const daten = await this.senden('PUT', `${this.basis}/aufgaben/${b.id}`, {
-                aufgabe: b.aufgabe, dauer: b.dauer || null, niveau: b.niveau || null, link: b.link || null,
+                aufgabe: b.aufgabe, symbol: b.symbol || null, dauer: b.dauer || null, niveau: b.niveau || null, link: b.link || null,
                 freiwillig: !!b.freiwillig, freiarbeit: !!b.freiarbeit, basis: b.basis,
             });
             if (daten) this.bearbeiten = null;
@@ -466,7 +466,7 @@ function registerWochenplanComponents(Alpine) {
         },
         async bausteinEinfuegen(b) {
             await this.senden('POST', `${this.basis}/faecher/${this.bibliothek.zielFach}/aufgaben`, {
-                aufgabe: b.aufgabe, dauer: b.dauer, niveau: b.niveau, link: b.link,
+                aufgabe: b.aufgabe, symbol: b.symbol || null, dauer: b.dauer, niveau: b.niveau, link: b.link,
             }, 'Aufgabe eingefügt.');
         },
 

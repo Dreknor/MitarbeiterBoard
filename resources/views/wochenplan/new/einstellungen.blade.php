@@ -115,6 +115,80 @@
         </div>
     </form>
 
+    {{-- Schulausgangsschrift (Formatvorlage „Schulanfang“) --}}
+    @php($sas = $schulschrift)
+    <section class="wp-card mt-6" id="schulschrift">
+        <div class="wp-card-head">
+            <h2 class="wp-card-title">✍ Schulausgangsschrift</h2>
+            @if($sas['vorhanden'])
+                <span class="wp-badge wp-badge-green">installiert</span>
+            @else
+                <span class="wp-badge wp-badge-gray">nicht installiert</span>
+            @endif
+        </div>
+        <div class="wp-card-body space-y-4">
+            <p class="text-sm text-gray-600">
+                Formatvorlagen mit der Schrift „Schulausgangsschrift (SAS)“ – z. B. <strong>„Schulanfang“</strong> – drucken in dieser Schrift.
+                Ohne installierte Schrift wird serifenlos gedruckt.
+            </p>
+
+            @if($sas['vorhanden'])
+                <div class="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
+                    <div class="min-w-0 flex-1">
+                        <div class="font-semibold text-gray-800">{{ $sas['name'] ?: 'Schulausgangsschrift' }}</div>
+                        <div class="text-xs text-gray-500">
+                            {{ $sas['quelle'] === 'playwrite' ? 'Freie Schrift „'.($sas['download']['name'] ?? 'Playwrite DE SAS').'“ (SIL Open Font License)' : 'Eigene Schriftdatei der Schule' }}
+                            · {{ number_format(($sas['groesse'] ?? 0) / 1024, 0, ',', '.') }} KB{{ $sas['fett'] ? ' · mit fettem Schnitt' : '' }}
+                        </div>
+                        <div class="text-xs text-gray-500">Word-Dateien nennen die Schrift „{{ $sas['name'] ?: 'Schulausgangsschrift' }}“ – sie muss auf den Rechnern unter diesem Namen installiert sein.</div>
+                    </div>
+                    <a href="{{ route('wp.einstellungen.schulschrift.probe') }}" target="_blank" class="wp-btn wp-btn-secondary wp-btn-sm">👁 Schriftprobe (PDF)</a>
+                    <form method="POST" action="{{ route('wp.einstellungen.schulschrift.entfernen') }}" onsubmit="return confirm('Schulausgangsschrift entfernen? Pläne werden danach serifenlos gedruckt.')">
+                        @csrf @method('DELETE')
+                        <button type="submit" class="wp-btn wp-btn-danger-ghost wp-btn-sm">🗑 Entfernen</button>
+                    </form>
+                </div>
+            @endif
+
+            <div class="grid gap-4 md:grid-cols-2">
+                {{-- freie Schrift laden --}}
+                <form method="POST" action="{{ route('wp.einstellungen.schulschrift.laden') }}" class="rounded-xl border border-gray-200 p-4 space-y-2"
+                      @if($sas['vorhanden']) onsubmit="return confirm('Die installierte Schrift durch „{{ $sas['download']['name'] ?? 'Playwrite DE SAS' }}“ ersetzen?')" @endif>
+                    @csrf
+                    <h3 class="text-sm font-semibold text-gray-800">Freie Schrift laden</h3>
+                    <p class="text-sm text-gray-600">
+                        „{{ $sas['download']['name'] ?? 'Playwrite DE SAS' }}“ von TypeTogether – eine Schulausgangsschrift unter der
+                        <a href="{{ $sas['download']['lizenz_url'] ?? 'https://openfontlicense.org' }}" target="_blank" rel="noopener" class="text-blue-600 underline">SIL Open Font License</a>
+                        (kostenlos, auch für Schulen). Geladen aus dem Google-Fonts-Archiv, Prüfsumme wird kontrolliert.
+                    </p>
+                    <p class="wp-hint">Für Word auf den Rechnern „Playwrite DE SAS“ von Google Fonts installieren.</p>
+                    <button type="submit" class="wp-btn wp-btn-primary wp-btn-sm">⬇ Jetzt laden</button>
+                </form>
+
+                {{-- eigene Schrift hochladen --}}
+                <form method="POST" action="{{ route('wp.einstellungen.schulschrift.hochladen') }}" enctype="multipart/form-data" class="rounded-xl border border-gray-200 p-4 space-y-2">
+                    @csrf
+                    <h3 class="text-sm font-semibold text-gray-800">Eigene Schrift hochladen</h3>
+                    <p class="text-sm text-gray-600">Hat die Schule eine lizenzierte SAS (z. B. vom Schulbuchverlag), hier die TrueType-Datei (.ttf) hochladen.</p>
+                    <div>
+                        <label class="wp-label" for="wp-sas-normal">Schrift (normal)</label>
+                        <input id="wp-sas-normal" type="file" name="schrift" accept=".ttf,font/ttf" class="block w-full text-sm" required>
+                        @error('schrift')<p class="wp-error">{{ $message }}</p>@enderror
+                    </div>
+                    <div>
+                        <label class="wp-label" for="wp-sas-fett">Fetter Schnitt (optional)</label>
+                        <input id="wp-sas-fett" type="file" name="schrift_fett" accept=".ttf,font/ttf" class="block w-full text-sm">
+                        @error('schrift_fett')<p class="wp-error">{{ $message }}</p>@enderror
+                    </div>
+                    <label class="wp-check text-sm"><input type="checkbox" name="lizenz" value="1" required> Die Schule darf diese Schrift so verwenden (Lizenz liegt vor).</label>
+                    @error('lizenz')<p class="wp-error">{{ $message }}</p>@enderror
+                    <button type="submit" class="wp-btn wp-btn-secondary wp-btn-sm">⬆ Hochladen</button>
+                </form>
+            </div>
+            <p class="wp-hint">Die Datei liegt im Schriftordner <code>{{ $sas['ordner'] }}</code> und nicht im Repository. Auf der Konsole: <code>php artisan wochenplan:schulschrift --laden</code>.</p>
+        </div>
+    </section>
+
     <section class="wp-card mt-6">
         <div class="wp-card-head"><h2 class="wp-card-title">Ablage-Status</h2></div>
         <div class="wp-card-body flex flex-wrap items-center gap-4">
