@@ -43,7 +43,7 @@ use App\Http\Controllers\RoomController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\SubscriptionController;
-use App\Http\Controllers\SurveyController;
+use App\Http\Controllers\UmfrageController;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\TerminListen\ListenController;
 use App\Http\Controllers\TerminListen\ListenTerminController;
@@ -856,17 +856,20 @@ Route::group([
                 Route::get('theme/{theme}/change/group/{group}', [ThemeController::class, 'change_group']);
                 Route::delete('share/{theme}', [ShareController::class, 'removeShare']);
 
-                //Surveys
-                Route::get('{groupname}/themes/{theme}/survey/create', [SurveyController::class, 'create']);
-                Route::post('{groupname}/themes/{theme}/survey/store', [SurveyController::class, 'store'])->name('survey.store');
-                Route::get('/survey/{survey}/edit', [SurveyController::class, 'edit'])->name('survey.edit');
-                Route::put('/survey/{survey}', [SurveyController::class, 'update'])->name('survey.update');
-                Route::delete('/survey/{survey}', [SurveyController::class, 'destroy'])->name('survey.destroy');
-                Route::get('{groupname}/themes/{theme}/survey/{survey}', [SurveyController::class, 'show'])->name('survey.show');
-                Route::post('survey/{survey}/store/question', [SurveyController::class, 'storeQuestion'])->name('survey.question.store');
-                Route::delete('survey/{survey}/delete/question/{question}', [SurveyController::class, 'destroyQuestion'])->name('survey.question.destroy');
-                Route::post('survey/{survey}/question/{question}/add/answer', [SurveyController::class, 'storeAnswer'])->name('survey.answer.store');
-                Route::post('survey/{survey}/answer', [SurveyController::class, 'answer'])->name('survey.submit');
+                // Umfragen in Themen (Gruppen- und Meeting-Themen), Regeln: UmfrageService
+                Route::get('themen/{theme}/umfragen/neu', [UmfrageController::class, 'create'])->name('umfragen.create');
+                Route::post('themen/{theme}/umfragen', [UmfrageController::class, 'store'])->name('umfragen.store');
+                Route::get('umfragen/{umfrage}', [UmfrageController::class, 'show'])->name('umfragen.show');
+                Route::get('umfragen/{umfrage}/bearbeiten', [UmfrageController::class, 'edit'])->name('umfragen.edit');
+                Route::put('umfragen/{umfrage}', [UmfrageController::class, 'update'])->name('umfragen.update');
+                Route::delete('umfragen/{umfrage}', [UmfrageController::class, 'destroy'])->name('umfragen.destroy');
+                Route::post('umfragen/{umfrage}/antworten', [UmfrageController::class, 'antworten'])->name('umfragen.antworten');
+                Route::post('umfragen/{umfrage}/beenden', [UmfrageController::class, 'beenden'])->name('umfragen.beenden');
+                Route::post('umfragen/{umfrage}/zuruecksetzen', [UmfrageController::class, 'zuruecksetzen'])->name('umfragen.zuruecksetzen');
+                Route::post('umfragen/{umfrage}/erinnern', [UmfrageController::class, 'erinnern'])->name('umfragen.erinnern');
+                Route::get('umfragen/{umfrage}/export/{format}', [UmfrageController::class, 'export'])->whereIn('format', ['xlsx', 'pdf'])->name('umfragen.export');
+                // Alte Links (vor dem Neubau) auf die übernommene Umfrage umleiten
+                Route::get('{groupname}/themes/{theme}/survey/{survey}', [UmfrageController::class, 'altlink'])->whereNumber('survey');
 
                 //Anwesenheit
                 Route::get('{groupname}/presence/{date?}', [PresenceController::class, 'index']);

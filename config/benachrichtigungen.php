@@ -57,6 +57,14 @@ return [
             'mail'         => 'sofort',
             'permission'   => null,
         ],
+        'umfragen' => [
+            'label'        => 'Umfragen',
+            'beschreibung' => 'Neue Umfragen in Ihren Themen und Erinnerungen, solange Sie noch nicht teilgenommen haben',
+            'icon'         => 'fa-poll',
+            'push'         => true,
+            'mail'         => 'sofort',
+            'permission'   => null,
+        ],
         'tickets' => [
             'label'        => 'Tickets',
             'beschreibung' => 'Neue Tickets, Kommentare und Statusänderungen',

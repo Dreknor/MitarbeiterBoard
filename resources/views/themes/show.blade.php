@@ -86,9 +86,11 @@
                                 @click="showTask = true; open = false">
                             <i class="far fa-check-square w-4 text-gray-400"></i> Aufgabe erstellen
                         </button>
-                        <a href="{{ url($theme->group->name.'/themes/'.$theme->id.'/survey/create') }}" class="px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2">
-                            <i class="fas fa-poll w-4 text-gray-400"></i> Umfrage erstellen
-                        </a>
+                        @if($darfUmfrageAnlegen ?? false)
+                            <a href="{{ route('umfragen.create', $theme) }}" class="px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2">
+                                <i class="fas fa-poll w-4 text-gray-400"></i> Umfrage erstellen
+                            </a>
+                        @endif
                     @endif
 
                     @if($canManage)
@@ -334,10 +336,10 @@
         </div>
     @endif
 
-    {{-- Umfragen --}}
-    @foreach($theme->surveys as $survey)
-        @include('themes.element.survey')
-    @endforeach
+    {{-- Umfragen (eigener .umf-wrapper, Logik: UmfrageService) --}}
+    <div class="mb-4">
+        @include('umfragen.partials.liste', ['theme' => $theme, 'umfragen' => $umfragen ?? collect(), 'darfAnlegen' => $darfUmfrageAnlegen ?? false, 'meeting' => null])
+    </div>
 
     {{-- Protokolle --}}
     <div class="thm-card">

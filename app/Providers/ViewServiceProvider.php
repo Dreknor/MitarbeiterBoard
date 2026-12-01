@@ -60,6 +60,7 @@ class ViewServiceProvider extends ServiceProvider
         // Phase 2 – neue Dashboard-Cards
         View::composer('dashboard.cards.meetings', \App\View\Composers\MeetingsComposer::class);
         View::composer('dashboard.cards.terminlisten', \App\View\Composers\TerminlistenComposer::class);
+        View::composer('dashboard.cards.umfragen', \App\View\Composers\UmfragenComposer::class);
         View::composer('dashboard.cards.qualifikationen', \App\View\Composers\QualifikationenComposer::class);
         View::composer('dashboard.cards.schnellzugriff', \App\View\Composers\SchnellzugriffComposer::class);
         View::composer('personal.documents._expiring_documents_card', \App\View\Composers\ExpiringDocumentsComposer::class);

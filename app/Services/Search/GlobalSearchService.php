@@ -46,6 +46,10 @@ class GlobalSearchService
             $sections[] = ['key' => 'ergebnisboards', 'title' => 'Boards', 'icon' => 'fas fa-th-large', 'items' => $boards];
         }
 
+        if ($umfragen = $this->umfragen($user, $term)) {
+            $sections[] = ['key' => 'umfragen', 'title' => 'Umfragen', 'icon' => 'fas fa-poll', 'items' => $umfragen];
+        }
+
         if ($meetings = $this->meetings($user, $term)) {
             $sections[] = ['key' => 'meetings', 'title' => 'Meetings', 'icon' => 'far fa-calendar-alt', 'items' => $meetings];
         }
@@ -141,6 +145,34 @@ class GlobalSearchService
                     ? $this->snippet($b->karten->pluck('titel')->implode(' · '), $term)
                     : $this->snippet((string) $b->untertitel, $term),
             ])
+            ->all();
+    }
+
+    /**
+     * Umfragen (nur Titel und Beschreibung – niemals Antworten), nur wenn die Person sie sehen darf.
+     */
+    private function umfragen(User $user, string $term): array
+    {
+        $service = app(\App\Services\Umfragen\UmfrageService::class);
+        $like = '%' . $term . '%';
+
+        return \App\Models\Umfragen\Umfrage::query()
+            ->fuerPerson($user)
+            ->where(fn ($q) => $q->where('titel', 'like', $like)->orWhere('beschreibung', 'like', $like))
+            ->with('theme')
+            ->latest('start_at')
+            ->limit(self::LIMIT_PER_SECTION)
+            ->get()
+            ->filter(fn (\App\Models\Umfragen\Umfrage $u) => $service->darfSehen($user, $u))
+            ->map(fn (\App\Models\Umfragen\Umfrage $u) => [
+                'id'      => $u->id,
+                'title'   => $u->titel,
+                'date'    => $u->start_at?->format('d.m.Y'),
+                'url'     => route('umfragen.show', $u),
+                'meta'    => $u->statusLabel() . ' · ' . $u->modusLabel() . ' · Thema „' . $u->theme?->theme . '“',
+                'snippet' => $this->snippet((string) $u->beschreibung, $term),
+            ])
+            ->values()
             ->all();
     }
 

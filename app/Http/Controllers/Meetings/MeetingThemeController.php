@@ -212,6 +212,8 @@ class MeetingThemeController extends Controller
             'types'        => \App\Models\Type::all(),
             'canEditTheme' => ! $theme->completed
                 && ($user->can('manage', $meeting) || (int) $theme->creator_id === (int) $user->id),
+            'umfragen'     => app(\App\Services\Umfragen\UmfrageService::class)->fuerThema($theme, $user),
+            'darfUmfrageAnlegen' => $user->can('create', [\App\Models\Umfragen\Umfrage::class, $theme]),
         ]);
     }
 
@@ -258,7 +260,7 @@ class MeetingThemeController extends Controller
         return redirect()->route('meetings.themes.show', [$meeting, $theme])->with([
             'type'    => 'success',
             'Meldung' => (int) $request->input('completed') === 1
-                ? 'Protokoll gespeichert und Thema geschlossen.'
+                ? 'Protokoll gespeichert und Thema geschlossen.'.app(\App\Services\Umfragen\UmfrageService::class)->abschlussHinweis($theme)
                 : 'Protokoll gespeichert.',
         ]);
     }

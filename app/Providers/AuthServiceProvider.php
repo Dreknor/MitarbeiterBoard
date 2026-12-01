@@ -22,6 +22,7 @@ class AuthServiceProvider extends ServiceProvider
         \App\Models\RoomBooking::class => \App\Policies\RoomBookingPolicy::class,
         \App\Models\Ticket::class => \App\Policies\TicketPolicy::class,
         \App\Models\Post::class => \App\Policies\PostPolicy::class,
+        \App\Models\Umfragen\Umfrage::class => \App\Policies\UmfragePolicy::class,
         \App\Models\Ergebnisboard::class => \App\Policies\ErgebnisboardPolicy::class,
         \App\Models\Wochenplan\WpPlan::class => \App\Policies\WpPlanPolicy::class,
         \App\Models\WikiSeite::class => \App\Policies\WikiSeitePolicy::class,

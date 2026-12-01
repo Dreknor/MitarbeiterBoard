@@ -1,0 +1,210 @@
+/*
+ * Umfragen – Tailwind CSS v4
+ *
+ * Architektur: siehe AGENTS.md
+ *   - Preflight deaktiviert (Bootstrap 4 Koexistenz)
+ *   - Alle Stile über .umf-wrapper gescopet, Komponenten mit Präfix umf-
+ *   - Die Umfragen-Karte (umfragen/partials/liste) steht auf der Themen- und der
+ *     Meeting-Themenseite in deren Wrappern – sie bringt ihren eigenen .umf-wrapper mit.
+ *   - Interaktion via Alpine.js (global aus sidebar.js) + umfragen.js (Editor, SortableJS)
+ *
+ * Kaskade wie bei den Tickets: Utilities ungelayert und mit !important, nur die
+ * Umfrage-Views werden gescannt. Rangfolge im Modul:
+ *   Utilities (!important)  >  .umf-wrapper .umf-* Komponenten  >  Bootstrap/Resets
+ * Hinweis: Elemente mit Display-Utility (flex, grid …) brauchen `x-show.important`.
+ */
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" source(none) important;
+
+@source "../views/umfragen/**/*.blade.php";
+@source "../js/umfragen.js";
+@source not inline("container collapse table");
+
+[x-cloak] { display: none !important; }
+
+/* ---------------------------------------------------------------
+ * Scope-Wrapper + Basis-Resets
+ * ------------------------------------------------------------- */
+.umf-wrapper {
+    box-sizing: border-box;
+    color: #111827;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.umf-wrapper.umf-seite {
+    padding: 1.5rem 1.75rem 4rem;
+    max-width: 960px;
+    margin-inline: auto;
+}
+@media (max-width: 640px) { .umf-wrapper.umf-seite { padding: 1rem .75rem 5rem; } }
+.umf-wrapper *, .umf-wrapper *::before, .umf-wrapper *::after { box-sizing: border-box; }
+.umf-wrapper :is(h1, h2, h3, h4, h5, h6) { margin: 0; font-weight: 700; font-size: 1rem; line-height: 1.35; color: inherit; }
+.umf-wrapper p { margin: 0; }
+.umf-wrapper a { color: inherit; text-decoration: none; }
+.umf-wrapper a:hover { text-decoration: none; }
+.umf-wrapper ul, .umf-wrapper ol { margin: 0; padding: 0; list-style: none; }
+.umf-wrapper button { border-width: 0; background: none; cursor: pointer; font: inherit; }
+.umf-wrapper label { margin: 0; font-weight: inherit; }
+.umf-wrapper form { margin: 0; }
+.umf-wrapper fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.umf-wrapper legend { float: none; width: auto; margin: 0; padding: 0; font-size: inherit; }
+.umf-wrapper input[type=radio], .umf-wrapper input[type=checkbox] { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #2563eb; flex-shrink: 0; }
+
+/* ---------------------------------------------------------------
+ * Buttons
+ * ------------------------------------------------------------- */
+.umf-wrapper .umf-btn {
+    @apply inline-flex items-center justify-center gap-2 font-semibold rounded-xl px-4 py-2.5 text-sm
+           transition-colors shadow-sm cursor-pointer whitespace-nowrap select-none
+           focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2
+           disabled:opacity-50 disabled:cursor-not-allowed;
+    border-width: 0;
+    min-height: 2.5rem;
+}
+.umf-wrapper .umf-btn-sm { @apply px-3 py-1.5 text-xs gap-1.5 rounded-lg; min-height: 2.25rem; }
+.umf-wrapper .umf-btn-primary   { @apply bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white focus-visible:ring-blue-500; }
+.umf-wrapper .umf-btn-success   { @apply bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white focus-visible:ring-emerald-500; }
+.umf-wrapper .umf-btn-danger    { @apply bg-red-600 hover:bg-red-700 active:bg-red-800 text-white focus-visible:ring-red-500; }
+.umf-wrapper .umf-btn-secondary { @apply bg-white hover:bg-gray-50 active:bg-gray-100 text-gray-700 focus-visible:ring-blue-400; border: 1px solid #e5e7eb; }
+.umf-wrapper .umf-btn-ghost     { @apply bg-transparent hover:bg-gray-100 text-gray-600 shadow-none focus-visible:ring-gray-300; }
+.umf-wrapper .umf-btn-icon {
+    @apply inline-flex items-center justify-center rounded-xl w-10 h-10 p-0 transition-colors cursor-pointer
+           text-gray-500 hover:bg-gray-100 hover:text-gray-900
+           focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400;
+    border-width: 0;
+}
+.umf-wrapper .umf-btn-icon.is-danger { @apply hover:bg-red-50 hover:text-red-600; }
+
+/* ---------------------------------------------------------------
+ * Formular-Elemente (16px auf Mobilgeräten verhindert iOS-Zoom)
+ * ------------------------------------------------------------- */
+.umf-wrapper .umf-input,
+.umf-wrapper .umf-select,
+.umf-wrapper .umf-textarea {
+    @apply block w-full rounded-xl border border-gray-300 bg-white px-3 py-2 text-base text-gray-900
+           shadow-sm placeholder:text-gray-400 sm:text-sm
+           focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none
+           disabled:bg-gray-50 disabled:text-gray-500;
+    min-height: 2.5rem;
+    height: auto;
+}
+.umf-wrapper .umf-select { @apply pr-8; }
+.umf-wrapper .umf-textarea { min-height: 5.5rem; }
+.umf-wrapper .umf-input.is-invalid,
+.umf-wrapper .umf-textarea.is-invalid { @apply border-red-400 focus:border-red-500 focus:ring-red-500/30; }
+.umf-wrapper .umf-label { @apply block text-sm font-medium text-gray-700 mb-1.5; }
+.umf-wrapper .umf-required { @apply text-red-500; }
+.umf-wrapper .umf-hint { @apply text-xs text-gray-500 mt-1; }
+.umf-wrapper .umf-error { @apply text-xs font-medium text-red-600 mt-1; }
+
+/* Schalter-Karte (Modus anonym/namentlich) */
+.umf-wrapper .umf-wahl { @apply grid gap-3 sm:grid-cols-2; }
+.umf-wrapper .umf-wahl-option {
+    @apply relative flex items-start gap-3 rounded-2xl border-2 border-gray-200 bg-white p-4 cursor-pointer transition-colors;
+}
+.umf-wrapper .umf-wahl-option:hover { @apply border-blue-300; }
+.umf-wrapper .umf-wahl-option.is-active { @apply border-blue-600 bg-blue-50/60; }
+.umf-wrapper .umf-wahl-option.is-disabled { @apply cursor-not-allowed opacity-60; }
+.umf-wrapper .umf-wahl-option input { position: absolute; opacity: 0; pointer-events: none; }
+.umf-wrapper .umf-wahl-option:has(input:focus-visible) { @apply ring-2 ring-blue-400; }
+.umf-wrapper .umf-wahl-icon { @apply flex items-center justify-center w-10 h-10 rounded-xl text-lg shrink-0; }
+
+/* Segment-Auswahl */
+.umf-wrapper .umf-segment { @apply relative grid gap-1 p-1 rounded-xl bg-gray-100; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.umf-wrapper .umf-segment input { position: absolute; opacity: 0; pointer-events: none; }
+.umf-wrapper .umf-segment label {
+    @apply flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-sm font-semibold text-gray-600 cursor-pointer transition-colors text-center;
+    min-height: 2.25rem;
+}
+.umf-wrapper .umf-segment input:checked + label { @apply bg-white text-gray-900 shadow-sm; }
+.umf-wrapper .umf-segment input:focus-visible + label { @apply ring-2 ring-blue-400; }
+
+/* ---------------------------------------------------------------
+ * Karten, Badges, Hinweise
+ * ------------------------------------------------------------- */
+.umf-wrapper .umf-card { @apply bg-white rounded-2xl shadow-sm border border-gray-100; }
+.umf-wrapper .umf-card-head { @apply flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-gray-100; }
+.umf-wrapper .umf-card-title { @apply flex items-center gap-2 text-base font-bold text-gray-900; }
+.umf-wrapper .umf-card-title i { @apply text-gray-400; }
+.umf-wrapper .umf-section-title { @apply text-xs font-bold uppercase tracking-wide text-gray-500; }
+
+.umf-wrapper .umf-badge { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap; }
+.umf-wrapper .umf-badge-gray   { @apply bg-gray-100 text-gray-700; }
+.umf-wrapper .umf-badge-blue   { @apply bg-blue-100 text-blue-700; }
+.umf-wrapper .umf-badge-green  { @apply bg-emerald-100 text-emerald-700; }
+.umf-wrapper .umf-badge-amber  { @apply bg-amber-100 text-amber-800; }
+.umf-wrapper .umf-badge-violet { @apply bg-violet-100 text-violet-700; }
+
+.umf-wrapper .umf-alert { @apply flex items-start gap-3 rounded-xl px-4 py-3 text-sm; }
+.umf-wrapper .umf-alert > i { @apply mt-0.5 shrink-0; }
+.umf-wrapper .umf-alert-info    { @apply bg-blue-50 text-blue-900 border border-blue-100; }
+.umf-wrapper .umf-alert-success { @apply bg-emerald-50 text-emerald-900 border border-emerald-100; }
+.umf-wrapper .umf-alert-warning { @apply bg-amber-50 text-amber-900 border border-amber-200; }
+.umf-wrapper .umf-alert-danger  { @apply bg-red-50 text-red-900 border border-red-200; }
+.umf-wrapper .umf-alert-anonym  { @apply bg-violet-50 text-violet-900 border border-violet-200; }
+
+/* ---------------------------------------------------------------
+ * Teilnahme-Formular
+ * ------------------------------------------------------------- */
+.umf-wrapper .umf-frage { @apply rounded-2xl border border-gray-100 bg-white p-4 sm:p-5; }
+.umf-wrapper .umf-frage.is-invalid { @apply border-red-300 bg-red-50/30; }
+.umf-wrapper .umf-frage-nr { @apply inline-flex items-center justify-center w-7 h-7 rounded-full bg-blue-50 text-blue-700 text-xs font-bold shrink-0; }
+.umf-wrapper .umf-option {
+    @apply flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-800 cursor-pointer transition-colors;
+    min-height: 2.75rem;
+}
+.umf-wrapper .umf-option:hover { @apply border-blue-300 bg-blue-50/40; }
+.umf-wrapper .umf-option:has(input:checked) { @apply border-blue-500 bg-blue-50; }
+.umf-wrapper .umf-skala { @apply grid grid-cols-5 gap-2; }
+.umf-wrapper .umf-skala label {
+    @apply flex items-center justify-center rounded-xl border border-gray-200 bg-white text-base font-bold text-gray-700 cursor-pointer transition-colors;
+    min-height: 2.75rem;
+}
+.umf-wrapper .umf-skala input { position: absolute; opacity: 0; pointer-events: none; }
+.umf-wrapper .umf-skala label:hover { @apply border-blue-300 bg-blue-50/40; }
+.umf-wrapper .umf-skala input:checked + label { @apply border-blue-600 bg-blue-600 text-white; }
+.umf-wrapper .umf-skala input:focus-visible + label { @apply ring-2 ring-blue-400 ring-offset-1; }
+
+/* ---------------------------------------------------------------
+ * Ergebnisse
+ * ------------------------------------------------------------- */
+.umf-wrapper .umf-balken { @apply relative h-2.5 w-full overflow-hidden rounded-full bg-gray-100; }
+.umf-wrapper .umf-balken > span { @apply absolute inset-y-0 left-0 rounded-full bg-blue-500; }
+.umf-wrapper .umf-balken.is-sonstiges > span { @apply bg-violet-500; }
+.umf-wrapper .umf-zitat { @apply rounded-xl border border-gray-100 bg-gray-50 px-3 py-2 text-sm text-gray-800 whitespace-pre-line; }
+.umf-wrapper .umf-namen { @apply mt-1 text-xs text-gray-500; }
+.umf-wrapper .umf-fortschritt { @apply h-2 w-full overflow-hidden rounded-full bg-gray-100; }
+.umf-wrapper .umf-fortschritt > span { @apply block h-full rounded-full bg-emerald-500; }
+
+/* ---------------------------------------------------------------
+ * Liste der Umfragen an einem Thema
+ * ------------------------------------------------------------- */
+.umf-wrapper .umf-eintrag {
+    @apply flex flex-col sm:flex-row sm:items-center gap-3 px-5 py-4 border-b border-gray-100 transition-colors;
+}
+.umf-wrapper .umf-eintrag:last-child { border-bottom-width: 0; }
+.umf-wrapper a.umf-eintrag:hover { @apply bg-gray-50; }
+
+/* ---------------------------------------------------------------
+ * Editor
+ * ------------------------------------------------------------- */
+.umf-wrapper .umf-editor-frage { @apply rounded-2xl border border-gray-200 bg-white shadow-sm; }
+.umf-wrapper .umf-editor-frage.sortable-ghost { @apply opacity-40; }
+.umf-wrapper .umf-griff { @apply cursor-grab text-gray-400 hover:text-gray-600 touch-none; }
+.umf-wrapper .umf-griff:active { cursor: grabbing; }
+.umf-wrapper .umf-typ-wahl { @apply grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2; }
+.umf-wrapper .umf-typ-btn {
+    @apply flex flex-col items-center justify-center gap-1 rounded-xl border border-gray-200 bg-white px-2 py-3 text-xs font-semibold text-gray-700 transition-colors cursor-pointer text-center;
+}
+.umf-wrapper .umf-typ-btn i { @apply text-lg text-blue-500; }
+.umf-wrapper .umf-typ-btn:hover { @apply border-blue-300 bg-blue-50; }
+
+/* Bestätigungsdialog */
+.umf-wrapper .umf-dialog-backdrop { @apply fixed inset-0 z-[1050] flex items-end sm:items-center justify-center bg-gray-900/50 p-0 sm:p-4; }
+.umf-wrapper .umf-dialog { @apply w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl shadow-xl p-5 space-y-4; }
+
+/* Sticky Aktionsleiste unten im Editor */
+.umf-wrapper .umf-leiste {
+    @apply sticky bottom-0 z-20 -mx-3 sm:mx-0 mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-gray-200 bg-white/95 px-3 py-3 sm:rounded-2xl sm:border sm:shadow-lg;
+    backdrop-filter: blur(4px);
+}

@@ -100,6 +100,10 @@ export default defineConfig({
                 'resources/css/ergebnisboards.css',
                 'resources/js/ergebnisboards.js',
 
+                // Umfragen in Themen (Karte auf Themen-/Meeting-Seiten, Teilnahme, Ergebnisse, Editor)
+                'resources/css/umfragen.css',
+                'resources/js/umfragen.js',
+
                 // Wiki (Startseite, Seite, Editor, Verlauf, Verwaltung)
                 'resources/css/wiki.css',
                 'resources/js/wiki.js',

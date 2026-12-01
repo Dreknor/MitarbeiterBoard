@@ -96,9 +96,9 @@ class Theme extends Model implements HasMedia
         return $this->morphMany(Subscription::class, 'subscriptionable');
     }
 
-    public function surveys(): HasMany
+    public function umfragen(): HasMany
     {
-        return $this->hasMany(Survey::class);
+        return $this->hasMany(\App\Models\Umfragen\Umfrage::class);
     }
 
     public function meetings()

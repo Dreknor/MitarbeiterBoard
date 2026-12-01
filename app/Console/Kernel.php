@@ -44,6 +44,8 @@ class Kernel extends ConsoleKernel
         $schedule->call(fn () => app(\App\Services\Posts\PostService::class)->abgleichen())->hourly()->name('nachrichten-abgleich');
         $schedule->call(fn () => app(\App\Services\Posts\PostService::class)->erinnerungenVersenden())->dailyAt('07:10')->name('nachrichten-erinnerungen');
         $schedule->call(fn () => app(\App\Services\Posts\PostService::class)->abgelaufeneArchivieren())->dailyAt('01:30')->name('nachrichten-ablauf');
+        // Umfragen: Start geplanter Umfragen melden, einen Tag vor dem Ende an Fehlende erinnern
+        $schedule->call(fn () => app(\App\Services\Umfragen\UmfrageService::class)->faelligeBenachrichtigungen())->everyFiveMinutes()->name('umfragen-benachrichtigungen')->withoutOverlapping(10);
         // Ergebnisboards: Erinnerung an heute/morgen fällige Karten
         $schedule->call(fn () => app(\App\Services\Ergebnisboards\ErgebnisboardService::class)->erinnerungenVersenden())->dailyAt('07:20')->name('ergebnisboards-erinnerungen');
         // Boards: seit 90 Tagen gelöschte Karten endgültig entfernen

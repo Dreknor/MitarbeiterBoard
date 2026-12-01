@@ -84,7 +84,7 @@ class ProtocolController extends Controller
 
             return redirect(url($groupname.'/themes'))->with([
                 'type'  => 'success',
-                'Meldung'=> 'Protokoll gespeichert und Thema geschlossen',
+                'Meldung'=> 'Protokoll gespeichert und Thema geschlossen.'.app(\App\Services\Umfragen\UmfrageService::class)->abschlussHinweis($protocol->theme),
             ]);
         }
 
@@ -150,7 +150,7 @@ class ProtocolController extends Controller
 
             return redirect(url($theme->group->name.'/themes'))->with([
                 'type'  => 'success',
-                'Meldung'=> 'Protokoll gespeichert und Thema geschlossen',
+                'Meldung'=> 'Protokoll gespeichert und Thema geschlossen.'.app(\App\Services\Umfragen\UmfrageService::class)->abschlussHinweis($theme),
             ]);
         }
 

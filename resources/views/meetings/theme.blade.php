@@ -116,6 +116,9 @@
                 </section>
             @endif
 
+            {{-- Umfragen (eigener .umf-wrapper, Logik: UmfrageService) --}}
+            @include('umfragen.partials.liste', ['theme' => $theme, 'umfragen' => $umfragen, 'darfAnlegen' => $darfUmfrageAnlegen, 'meeting' => $meeting])
+
             {{-- Protokollverlauf --}}
             <section class="mtg-card">
                 <div class="mtg-card-head">
@@ -205,7 +208,7 @@
                     <a href="{{ $groupLink }}" class="mtg-btn mtg-btn-secondary mtg-btn-sm w-full">
                         <i class="fas fa-external-link-alt"></i> In Gruppe „{{ $theme->group->name }}“ öffnen
                     </a>
-                    <p class="mtg-hint">Dort stehen Umfragen, Aufgaben, Teilen und Dateiverwaltung zur Verfügung.</p>
+                    <p class="mtg-hint">Dort stehen Teilen und die Dateiverwaltung zur Verfügung.</p>
                 @endif
 
                 @if($moveTargets->isNotEmpty() || $canMakeFree)
