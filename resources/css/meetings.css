@@ -12,6 +12,7 @@
 @source "../views/meetings/**/*.blade.php";
 @source "../views/search/global.blade.php";
 @source "../views/tasks/partials/*.blade.php";
+@source "../views/protocol/partials/*.blade.php";
 
 /* Alpine.js Cloak */
 [x-cloak] { display: none !important; }

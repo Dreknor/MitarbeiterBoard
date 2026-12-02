@@ -7,7 +7,9 @@ use App\Models\Group;
 use App\Models\Task;
 use App\Models\Theme;
 use App\Services\Tasks\ThemeTaskService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 
 class TaskController extends Controller
 {
@@ -18,15 +20,12 @@ class TaskController extends Controller
     /**
      * Aufgabe zu einem Gruppen-Thema anlegen (ganze Gruppe oder ausgewählte Mitglieder).
      */
-    public function store($groupname, Theme $theme, StoreThemeTaskRequest $request): RedirectResponse
+    public function store($groupname, Theme $theme, StoreThemeTaskRequest $request): RedirectResponse|JsonResponse
     {
         $group = Group::where('name', $groupname)->first();
 
         if (! $group || ! auth()->user()->groups()->contains('id', $group->id) || (int) $theme->group_id !== (int) $group->id) {
-            return redirect()->back()->with([
-                'type'    => 'warning',
-                'Meldung' => 'Kein Zugriff auf diese Gruppe',
-            ]);
+            return $this->taskAntwort($request, ['type' => 'warning', 'Meldung' => 'Kein Zugriff auf diese Gruppe'], 403);
         }
 
         $members = $group->users;
@@ -36,10 +35,7 @@ class TaskController extends Controller
         } else {
             $assignees = $members->whereIn('id', $request->userIds())->values();
             if ($assignees->count() !== count($request->userIds())) {
-                return redirect()->back()->withInput()->with([
-                    'type'    => 'warning',
-                    'Meldung' => 'Mindestens eine ausgewählte Person ist nicht in der Gruppe.',
-                ]);
+                return $this->taskAntwort($request, ['type' => 'warning', 'Meldung' => 'Mindestens eine ausgewählte Person ist nicht in der Gruppe.'], 422);
             }
         }
 
@@ -49,7 +45,22 @@ class TaskController extends Controller
             $this->tasks->notify($result['task'], $result['added'], auth()->user());
         }
 
-        return redirect()->back()->with($this->tasks->resultFlash($result));
+        return $this->taskAntwort($request, $this->tasks->resultFlash($result));
+    }
+
+    /**
+     * Redirect mit Flash-Meldung – oder JSON, wenn die Aufgabe per fetch angelegt wurde
+     * (Protokollseite: der ungespeicherte Protokolltext soll erhalten bleiben).
+     */
+    private function taskAntwort(Request $request, array $flash, int $status = 200): RedirectResponse|JsonResponse
+    {
+        if ($request->expectsJson()) {
+            return response()->json($flash, $status);
+        }
+
+        $redirect = redirect()->back()->with($flash);
+
+        return $status === 422 ? $redirect->withInput() : $redirect;
     }
 
     /**

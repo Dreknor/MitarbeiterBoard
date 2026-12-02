@@ -99,12 +99,9 @@
                         @csrf
                         <textarea name="protocol" id="protocol_new" class="mtg-textarea mtg-editor" rows="6">{{ old('protocol') }}</textarea>
                         @error('protocol')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
+                        @include('protocol.partials.dateien', ['id' => 'protokoll_neu_dateien', 'kompakt' => true])
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div class="flex flex-wrap items-center gap-4">
-                                <label class="inline-flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
-                                    <i class="fas fa-paperclip text-gray-400"></i>
-                                    <input type="file" name="files[]" multiple class="text-xs">
-                                </label>
                                 <label class="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
                                     <input type="checkbox" name="completed" value="1" class="accent-blue-600">
                                     Thema damit abschließen
@@ -162,10 +159,12 @@
 
                                     @if($canEdit)
                                         <form x-show="editing === {{ $protocol->id }}" style="display:none;" method="POST" class="space-y-2 mt-2"
+                                              enctype="multipart/form-data"
                                               action="{{ route('meetings.themes.protocols.update', [$meeting, $theme, $protocol]) }}">
                                             @csrf
                                             @method('PUT')
                                             <textarea name="protocol" class="mtg-textarea mtg-editor" rows="5">{{ $protocol->protocol }}</textarea>
+                                            @include('protocol.partials.dateien', ['id' => 'protokoll_'.$protocol->id.'_dateien', 'kompakt' => true, 'label' => $protocol->media->isNotEmpty() ? 'Weitere Dateien anhängen' : 'Dateien anhängen'])
                                             <div class="flex justify-end gap-2">
                                                 <button type="button" class="mtg-btn mtg-btn-secondary mtg-btn-sm" @click="editing = null">Abbrechen</button>
                                                 <button type="submit" class="mtg-btn mtg-btn-primary mtg-btn-sm"><i class="fas fa-save"></i> Speichern</button>

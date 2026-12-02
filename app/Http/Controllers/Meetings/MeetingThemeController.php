@@ -235,11 +235,7 @@ class MeetingThemeController extends Controller
             'protocol'   => $request->input('protocol'),
         ]);
 
-        if ($request->hasFile('files')) {
-            foreach ((array) $request->file('files') as $file) {
-                $protocol->addMedia($file)->toMediaCollection();
-            }
-        }
+        $protocol->dateienAnhaengen($request->file('files'));
 
         if ($theme->type?->type === 'Aufgabe' && (int) $theme->creator_id !== (int) $user->id && $theme->ersteller) {
             // Abonnenten werden bereits über Protocol::booted() benachrichtigt
@@ -311,10 +307,11 @@ class MeetingThemeController extends Controller
         }
 
         $protocol->update(['protocol' => $request->input('protocol')]);
+        $neu = $protocol->dateienAnhaengen($request->file('files'));
 
         return redirect()->route('meetings.themes.show', [$meeting, $theme])->with([
             'type'    => 'success',
-            'Meldung' => 'Protokoll aktualisiert.',
+            'Meldung' => 'Protokoll aktualisiert.'.($neu ? ' '.$neu.' '.($neu === 1 ? 'Datei' : 'Dateien').' angehängt.' : ''),
         ]);
     }
 }

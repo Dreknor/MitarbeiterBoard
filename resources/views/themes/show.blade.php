@@ -330,6 +330,10 @@
                 <form action="{{ url(request()->segment(1).'/protocols/'.$theme->id) }}" method="post" enctype="multipart/form-data">
                     @csrf
                     <textarea name="protocol" id="quickProtocol" class="thm-textarea">{{ old('protocol') }}</textarea>
+                    @error('protocol')<p class="text-sm text-red-600 mt-1">{{ $message }}</p>@enderror
+                    <div class="mt-3">
+                        @include('protocol.partials.dateien', ['id' => 'kurzprotokoll_dateien', 'kompakt' => true])
+                    </div>
                     <button type="submit" class="thm-btn thm-btn-success w-full mt-3"><i class="fas fa-save"></i> Speichern</button>
                 </form>
             </div>
