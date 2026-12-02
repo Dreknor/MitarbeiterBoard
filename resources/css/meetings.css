@@ -495,7 +495,7 @@
         left: .75rem !important; right: .75rem !important; top: auto !important; bottom: .75rem !important;
         width: auto !important; margin-top: 0 !important;
         max-height: 70vh; overflow-y: auto; z-index: 1050 !important;
-        box-shadow: 0 -4px 40px rgba(0, 0, 0, .25) !important;
+        box-shadow: 0 0 0 100vmax rgba(17, 24, 39, .35), 0 -4px 40px rgba(0, 0, 0, .25) !important;
     }
     .meeting-wrapper .mtg-dropdown :is(a, button) { min-height: 2.75rem; }
 }
@@ -506,7 +506,9 @@
     .meeting-wrapper .mtg-btn-icon { min-height: 2.75rem; min-width: 2.75rem; }
     .meeting-wrapper input[type="range"] { height: 2.75rem; touch-action: pan-y; }
     .meeting-wrapper input[type="checkbox"], .meeting-wrapper input[type="radio"] { width: 1.25rem; height: 1.25rem; }
+    .meeting-wrapper summary { min-height: 2.75rem; display: flex; align-items: center; }
+    .meeting-wrapper label:has(> input[type="checkbox"], > input[type="radio"]) { min-height: 2.75rem; }
 }
 
 /* Lange deutsche Wörter in Titeln an Silbengrenzen trennen statt mitten im Wort */
-.meeting-wrapper :is(h1, h2, h3, h4, .break-words) { hyphens: auto; -webkit-hyphens: auto; }
+.meeting-wrapper :is(h1, h2, h3, h4, .break-words) { hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 14 6 6; }

@@ -55,7 +55,7 @@
         <template x-for="(d, i) in dateien" :key="d.name + '-' + i">
             <li class="flex items-center gap-2 text-sm rounded-lg bg-white border border-gray-200 pl-3 pr-1 py-1" style="display:flex">
                 <i class="far fa-file text-gray-400"></i>
-                <span class="truncate min-w-0 flex-1 text-gray-800" x-text="d.name" :title="d.name"></span>
+                <span class="min-w-0 flex-1 break-all sm:truncate text-gray-800" x-text="d.name" :title="d.name"></span>
                 <span class="text-xs shrink-0" :class="d.size > max * 1024 ? 'text-red-600 font-semibold' : 'text-gray-400'" x-text="groesse(d.size)"></span>
                 <button type="button" @click="entfernen(i)" class="shrink-0 w-8 h-8 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50" style="border:0; background:none" :aria-label="'Datei ' + d.name + ' entfernen'">
                     <i class="fas fa-times"></i>

@@ -34,16 +34,16 @@
             <div class="thm-band thm-band-blue">
                 <h2 class="text-lg font-bold"><i class="fas fa-sort-amount-down mr-1"></i> Nach Priorität</h2>
             </div>
-            <div class="p-4 overflow-x-auto">
+            <div class="p-4 overflow-x-auto @container">
                 <table class="thm-table">
                     <thead>
                         <tr>
                             <th>Von</th>
                             <th>Thema</th>
-                            <th class="hidden md:table-cell">Datum</th>
-                            <th class="hidden md:table-cell">Typ</th>
+                            <th class="hidden @3xl:table-cell">Datum</th>
+                            <th class="hidden @3xl:table-cell">Typ</th>
                             @if($group->hasAllocations)<th>Zugewiesen</th>@endif
-                            <th class="hidden md:table-cell w-40">Priorität</th>
+                            <th class="hidden @xl:table-cell w-40">Priorität</th>
                             <th class="text-right">Aktionen</th>
                         </tr>
                     </thead>
@@ -60,12 +60,12 @@
                                                 {{ \Illuminate\Support\Str::of($theme->ersteller->name)->explode(' ')->map(fn($p)=>\Illuminate\Support\Str::substr($p,0,1))->take(2)->implode('') }}
                                             @endif
                                         </span>
-                                        <span class="text-sm text-gray-600 hidden sm:inline">{{ $theme->ersteller->name }}</span>
+                                        <span class="text-sm text-gray-600 hidden @2xl:inline">{{ $theme->ersteller->name }}</span>
                                     </div>
                                 </td>
                                 <td class="thm-td-title font-semibold text-gray-900">
                                     {{ $theme->theme }}
-                                    <div class="md:hidden mt-2 max-w-56" data-priority-cell="{{ $theme->id }}">
+                                    <div class="@xl:hidden mt-2 max-w-56" data-priority-cell="{{ $theme->id }}">
                                         <span class="sr-only">Priorität</span>
                                         @if ($theme->priorities->where('creator_id', auth()->id())->first())
                                             <div class="thm-progress" title="Priorität {{ $theme->priority }}"><span style="width: {{ $theme->priority }}%"></span></div>
@@ -74,12 +74,12 @@
                                         @endif
                                     </div>
                                 </td>
-                                <td class="hidden md:table-cell text-sm text-gray-600 whitespace-nowrap">{{ $theme->date->format('d.m.Y') }}</td>
-                                <td class="hidden md:table-cell"><span class="thm-badge thm-badge-blue">{{ $theme->type->type }}</span></td>
+                                <td class="hidden @3xl:table-cell text-sm text-gray-600 whitespace-nowrap">{{ $theme->date->format('d.m.Y') }}</td>
+                                <td class="hidden @3xl:table-cell"><span class="thm-badge thm-badge-blue">{{ $theme->type->type }}</span></td>
                                 @if($group->hasAllocations)
                                     <td>@if($theme->zugewiesen_an != null)<span class="thm-badge thm-badge-amber">{{ $theme->zugewiesen_an?->name }}</span>@endif</td>
                                 @endif
-                                <td id="priority_{{ $theme->id }}" data-priority-cell="{{ $theme->id }}" class="hidden md:table-cell">
+                                <td id="priority_{{ $theme->id }}" data-priority-cell="{{ $theme->id }}" class="hidden @xl:table-cell">
                                     @if ($theme->priorities->where('creator_id', auth()->id())->first())
                                         <div class="thm-progress"><span style="width: {{ $theme->priority }}%"></span></div>
                                     @else
@@ -88,10 +88,10 @@
                                 </td>
                                 <td class="text-right whitespace-nowrap">
                                     <a href="{{ url(request()->segment(1).'/themes/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm" title="Thema zeigen" aria-label="Thema zeigen">
-                                        <i class="far fa-eye"></i> <span class="hidden sm:inline">zeigen</span>
+                                        <i class="far fa-eye"></i> <span class="hidden @4xl:inline">zeigen</span>
                                     </a>
-                                    <a href="{{ url(request()->segment(1).'/protocols/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm thm-btn-ab-md" title="Protokoll schreiben">
-                                        <i class="far fa-sticky-note"></i> Protokoll
+                                    <a href="{{ url(request()->segment(1).'/protocols/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm thm-btn-ab-cq" title="Protokoll schreiben" aria-label="Protokoll schreiben">
+                                        <i class="far fa-sticky-note"></i> <span class="hidden @4xl:inline">Protokoll</span>
                                     </a>
                                 </td>
                             </tr>

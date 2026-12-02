@@ -129,9 +129,7 @@
 }
 .theme-wrapper .thm-table tbody td { @apply px-3 py-3 align-middle border-b border-gray-100; }
 /* Lange Wörter (z. B. Komposita) dürfen umbrechen, sonst läuft die Tabelle auf dem Handy rechts heraus */
-.theme-wrapper .thm-table tbody td.thm-td-title { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; min-width: 9rem; }
-@media (min-width: 768px) { .theme-wrapper .thm-table tbody td.thm-td-title { min-width: 12rem; } }
-@media (min-width: 1024px) { .theme-wrapper .thm-table tbody td.thm-td-title { min-width: 16rem; } }
+.theme-wrapper .thm-table tbody td.thm-td-title { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 14 6 6; min-width: 9rem; }
 .theme-wrapper .thm-table tbody tr { @apply transition-colors; }
 .theme-wrapper .thm-table tbody tr:hover { @apply bg-blue-50/60; }
 .theme-wrapper .thm-row-protokoll { @apply bg-emerald-100/70; }
@@ -313,6 +311,9 @@
 /* Button erst ab md zeigen (`hidden md:inline-flex` greift nicht, weil .thm-btn ungelayert display setzt) */
 .theme-wrapper .thm-btn.thm-btn-ab-md { display: none; }
 @media (min-width: 768px) { .theme-wrapper .thm-btn.thm-btn-ab-md { display: inline-flex; } }
+/* wie thm-btn-ab-md, aber nach der Breite der Karte (Container-Query) statt des Fensters */
+.theme-wrapper .thm-btn.thm-btn-ab-cq { display: none; }
+@container (min-width: 28rem) { .theme-wrapper .thm-btn.thm-btn-ab-cq { display: inline-flex; } }
 
 /* ---------------------------------------------------------------
  * Ausklappmenüs: auf dem Handy als Menü am unteren Bildschirmrand,
@@ -324,7 +325,8 @@
         left: .75rem !important; right: .75rem !important; top: auto !important; bottom: .75rem !important;
         width: auto !important; margin-top: 0 !important;
         max-height: 70vh !important; overflow-y: auto; z-index: 1050 !important;
-        box-shadow: 0 -4px 40px rgba(0, 0, 0, .25) !important;
+        /* abgedunkelter Hintergrund hinter dem Menü */
+        box-shadow: 0 0 0 100vmax rgba(17, 24, 39, .35), 0 -4px 40px rgba(0, 0, 0, .25) !important;
     }
     .theme-wrapper .thm-dropdown :is(a, button):not(.thm-btn) { min-height: 2.75rem; }
 }
@@ -334,7 +336,11 @@
     .theme-wrapper .thm-btn, .theme-wrapper .thm-btn-icon { min-height: 2.75rem; min-width: 2.75rem; }
     .theme-wrapper input[type="range"] { height: 2.75rem; touch-action: pan-y; }
     .theme-wrapper input[type="checkbox"], .theme-wrapper input[type="radio"] { width: 1.25rem; height: 1.25rem; }
+    .theme-wrapper summary { min-height: 2.75rem; display: flex; align-items: center; }
 }
 
 /* Lange deutsche Wörter in Titeln an Silbengrenzen trennen statt mitten im Wort */
-.theme-wrapper :is(h1, h2, h3, h4, .break-words, .thm-td-title) { hyphens: auto; -webkit-hyphens: auto; }
+.theme-wrapper :is(h1, h2, h3, h4, .break-words, .thm-td-title) { hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 14 6 6; }
+
+/* Sehr schmale Tabellenkarten (Handy 320 px): Titelspalte darf schmaler werden */
+@container (max-width: 22rem) { .theme-wrapper .thm-table tbody td.thm-td-title { min-width: 6rem; } }

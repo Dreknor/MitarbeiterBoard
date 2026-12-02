@@ -284,7 +284,7 @@
                         @endforeach
                     </ul>
                     @if($participants->count() > 8)
-                        <button type="button" class="text-xs font-semibold text-blue-600 hover:text-blue-800 bg-transparent border-0 cursor-pointer p-0"
+                        <button type="button" class="text-xs font-semibold text-blue-600 hover:text-blue-800 bg-transparent border-0 cursor-pointer p-0 pointer-coarse:min-h-11"
                                 @click="showAllPeople = !showAllPeople"
                                 x-text="showAllPeople ? 'Weniger anzeigen' : 'Alle {{ $participants->count() }} anzeigen'"></button>
                     @endif
