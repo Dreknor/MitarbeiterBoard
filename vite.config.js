@@ -180,6 +180,19 @@ export default defineConfig({
             ],
         }),
     ],
+    build: {
+        rollupOptions: {
+            output: {
+                // Assets mit Endung .mjs (pdf.js-Worker über `?url`) als .js ausgeben: nginx kennt .mjs
+                // oft nicht und liefert sie ohne Content-Type – mit `nosniff` lädt der Browser das Modul
+                // dann nicht („Failed to fetch dynamically imported module …pdf.worker.min-….mjs“).
+                assetFileNames: (asset) => {
+                    const name = asset.names?.[0] ?? asset.name ?? '';
+                    return name.endsWith('.mjs') ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]';
+                },
+            },
+        },
+    },
     server: {
         hmr: {
             host: 'localhost',
