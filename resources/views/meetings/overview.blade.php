@@ -16,7 +16,7 @@
             <p class="text-sm text-gray-500 mt-0.5">Alle Besprechungen, an denen du teilnimmst – aus deinen Gruppen und freie Runden.</p>
         </div>
         <div class="flex items-center gap-2">
-            <a href="{{ route('meetings.archive') }}" class="mtg-btn mtg-btn-secondary">
+            <a href="{{ route('meetings.archive') }}" class="mtg-btn mtg-btn-secondary" title="Archiv" aria-label="Archiv">
                 <i class="fas fa-archive"></i><span class="hidden sm:inline">Archiv</span>
             </a>
             @if($canCreate)

@@ -16,7 +16,7 @@
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
-                    <h3 class="text-lg font-bold truncate text-gray-900">
+                    <h3 class="text-lg font-bold break-words min-w-0 text-gray-900">
                         <a href="{{ route('meetings.show', $meeting) }}" class="hover:underline">{{ $meeting->title }}</a>
                     </h3>
                     @if($isCancelled)

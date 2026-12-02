@@ -195,11 +195,11 @@
         @endcan
 
         {{-- Detailraster --}}
-        <div class="p-5 grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="p-5 grid grid-cols-1 xl:grid-cols-3 gap-6">
             {{-- Spalte 1+2: Eckdaten --}}
-            <div class="lg:col-span-2 space-y-3">
+            <div class="xl:col-span-2 space-y-3 min-w-0">
                 <div class="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
-                    <span class="thm-section-title sm:w-32 shrink-0">Priorität</span>
+                    <span class="thm-section-title sm:w-36 shrink-0">Priorität</span>
                     <div class="flex-1 flex items-center gap-3" id="priority_{{ $theme->id }}">
                         @if ($theme->completed or $theme->priorities->where('creator_id', auth()->id())->first())
                             <div class="thm-progress max-w-xs"><span style="width: {{ $theme->priority }}%"></span></div>
@@ -210,42 +210,42 @@
                     </div>
                 </div>
                 <div class="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
-                    <span class="thm-section-title sm:w-32 shrink-0">Von</span>
+                    <span class="thm-section-title sm:w-36 shrink-0">Von</span>
                     <span class="flex items-center gap-2">
                         <span class="thm-avatar"><img src="{{ $theme->ersteller->photo() }}" alt=""></span>
                         {{ $theme->ersteller->name }}
                     </span>
                 </div>
                 <div class="flex flex-col sm:flex-row gap-1 sm:gap-3">
-                    <span class="thm-section-title sm:w-32 shrink-0">Typ</span>
+                    <span class="thm-section-title sm:w-36 shrink-0">Typ</span>
                     <span><span class="thm-badge thm-badge-blue">{{ $theme->type->type }}</span></span>
                 </div>
                 <div class="flex flex-col sm:flex-row gap-1 sm:gap-3">
-                    <span class="thm-section-title sm:w-32 shrink-0">Ziel</span>
+                    <span class="thm-section-title sm:w-36 shrink-0">Ziel</span>
                     <span class="text-gray-800">{{ $theme->goal }}</span>
                 </div>
                 <div class="flex flex-col sm:flex-row gap-1 sm:gap-3">
-                    <span class="thm-section-title sm:w-32 shrink-0">Erstellt</span>
+                    <span class="thm-section-title sm:w-36 shrink-0">Erstellt</span>
                     <span class="text-gray-600">{{ $theme->created_at->format('d.m.Y H:i') }} Uhr</span>
                 </div>
                 <div class="flex flex-col sm:flex-row gap-1 sm:gap-3">
-                    <span class="thm-section-title sm:w-32 shrink-0">Dauer</span>
+                    <span class="thm-section-title sm:w-36 shrink-0">Dauer</span>
                     <span class="text-gray-600">{{ $theme->duration }} Minuten</span>
                 </div>
                 <div class="flex flex-col sm:flex-row gap-1 sm:gap-3">
-                    <span class="thm-section-title sm:w-32 shrink-0">Informationen</span>
+                    <span class="thm-section-title sm:w-36 shrink-0">Informationen</span>
                     <div class="thm-prose flex-1 text-gray-800">{!! $theme->information_html !!}</div>
                 </div>
                 @if($theme->share)
                     <div class="flex flex-col sm:flex-row gap-1 sm:gap-3">
-                        <span class="thm-section-title sm:w-32 shrink-0">Freigabe</span>
+                        <span class="thm-section-title sm:w-36 shrink-0">Freigabe</span>
                         <a href="{{ url('share/'.$theme->share->uuid) }}" class="text-blue-600 hover:underline break-all">{{ url('share/'.$theme->share->uuid) }}</a>
                     </div>
                 @endif
 
                 {{-- Dateien --}}
                 <div class="flex flex-col sm:flex-row gap-1 sm:gap-3 pt-2">
-                    <div class="thm-section-title sm:w-32 shrink-0">
+                    <div class="thm-section-title sm:w-36 shrink-0">
                         Dateien
                         @can('unarchive theme')
                             <a href="{{ route('themes.archivedFiles') }}" class="block text-xs text-blue-600 hover:underline mt-1 normal-case font-normal">
@@ -277,7 +277,7 @@
             </div>
 
             {{-- Spalte 3: Meetings / Aufgaben / Prioritäten --}}
-            <div class="space-y-5 lg:border-l lg:border-gray-100 lg:pl-6">
+            <div class="thm-show-side space-y-5 md:grid md:grid-cols-2 md:gap-6 md:space-y-0 xl:block xl:space-y-5">
                 @if($theme->group->use_meetings)
                     <div>
                         <h3 class="thm-section-title mb-2">Besprochen in Meetings</h3>

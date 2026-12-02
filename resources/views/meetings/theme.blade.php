@@ -40,8 +40,8 @@
         </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div class="lg:col-span-2 space-y-6">
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div class="xl:col-span-2 space-y-6 min-w-0">
 
             {{-- Thema --}}
             <article class="mtg-card">
@@ -59,10 +59,10 @@
                         @endif
                     </div>
                     <div class="flex items-start justify-between gap-3">
-                        <h1 class="text-2xl font-bold text-gray-900 break-words">{{ $theme->theme }}</h1>
+                        <h1 class="text-xl sm:text-2xl font-bold text-gray-900 break-words min-w-0">{{ $theme->theme }}</h1>
                         @if($canEditTheme)
-                            <button type="button" class="mtg-btn mtg-btn-secondary mtg-btn-sm shrink-0" @click="showEditTheme = true">
-                                <i class="fas fa-pen"></i> Bearbeiten
+                            <button type="button" class="mtg-btn mtg-btn-secondary mtg-btn-sm shrink-0" @click="showEditTheme = true" aria-label="Thema bearbeiten">
+                                <i class="fas fa-pen"></i> <span class="hidden sm:inline">Bearbeiten</span>
                             </button>
                         @endif
                     </div>
@@ -193,7 +193,7 @@
         </div>
 
         {{-- Seitenspalte --}}
-        <aside class="space-y-6">
+        <aside class="mtg-side">
             <section class="mtg-card p-5 space-y-3 text-sm">
                 <h2 class="mtg-section-title">Details</h2>
                 <dl class="space-y-2">

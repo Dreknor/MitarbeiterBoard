@@ -4,8 +4,8 @@
 @endphp
 <li id="{{ $theme->id }}" data-priority="{{ $theme->priority }}" class="mtg-theme-row {{ $hatHeutigesProtokoll ? 'is-done' : '' }}">
 
-    {{-- Ersteller --}}
-    <div class="flex items-center gap-2 sm:w-40 shrink-0">
+    {{-- Ersteller + Titel --}}
+    <div class="flex items-start gap-3 flex-1 min-w-0">
         <span class="mtg-avatar" title="{{ $theme->ersteller->name }}">
             @if($theme->ersteller->getMedia('profile')->count() != 0)
                 <img src="{{ $theme->ersteller->photo() }}" alt="{{ $theme->ersteller->name }}">
@@ -13,19 +13,19 @@
                 {{ \Illuminate\Support\Str::of($theme->ersteller->name)->explode(' ')->map(fn($p) => \Illuminate\Support\Str::substr($p, 0, 1))->take(2)->implode('') }}
             @endif
         </span>
-        <span class="text-xs text-gray-500 truncate">{{ $theme->ersteller->name }}</span>
-    </div>
-
-    {{-- Titel --}}
-    <div class="flex-1 min-w-0">
-        <span class="font-semibold text-gray-900 break-words">{{ $theme->theme }}</span>
-        @if($hatHeutigesProtokoll)
-            <span class="mtg-badge mtg-badge-green ml-1"><i class="fas fa-check"></i> protokolliert</span>
-        @endif
+        <div class="min-w-0 flex-1">
+            <span class="font-semibold text-gray-900 break-words">{{ $theme->theme }}</span>
+            @if($hatHeutigesProtokoll)
+                <span class="mtg-badge mtg-badge-green ml-1"><i class="fas fa-check"></i> protokolliert</span>
+            @endif
+            <span class="block text-xs text-gray-500 truncate">{{ $theme->ersteller->name }} · {{ $theme->duration }} min</span>
+        </div>
     </div>
 
     {{-- Priorität --}}
-    <div class="sm:w-44 shrink-0" id="priority_{{ $theme->id }}">
+    <div class="mtg-theme-row-side">
+    <div class="mtg-theme-row-prio" id="priority_{{ $theme->id }}">
+        <span class="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1 sm:hidden"><i class="fas fa-sort-amount-down"></i> Priorität</span>
         @if($eigenePrio)
             <div class="mtg-progress"><span style="width: {{ $theme->priority }}%"></span></div>
         @else
@@ -51,5 +51,6 @@
                 </button>
             </form>
         @endisset
+    </div>
     </div>
 </li>

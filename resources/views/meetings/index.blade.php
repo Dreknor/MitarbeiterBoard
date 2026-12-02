@@ -14,11 +14,11 @@
             <p class="text-sm text-gray-500 mt-0.5">Gruppe: {{ $group->name }}</p>
         </div>
         <div class="flex items-center gap-2">
-            <a href="{{ route('meetings.overview') }}" class="mtg-btn mtg-btn-secondary" title="Alle Meetings, auch gruppenübergreifend">
+            <a href="{{ route('meetings.overview') }}" class="mtg-btn mtg-btn-secondary" title="Alle Meetings, auch gruppenübergreifend" aria-label="Alle meine Meetings">
                 <i class="fas fa-layer-group"></i>
                 <span class="hidden sm:inline">Alle meine Meetings</span>
             </a>
-            <a href="{{ route('meetings.past', ['groupname' => $group->name]) }}" class="mtg-btn mtg-btn-secondary">
+            <a href="{{ route('meetings.past', ['groupname' => $group->name]) }}" class="mtg-btn mtg-btn-secondary" title="Archiv" aria-label="Archiv">
                 <i class="fas fa-archive"></i>
                 <span class="hidden sm:inline">Archiv</span>
             </a>

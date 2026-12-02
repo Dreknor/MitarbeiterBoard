@@ -35,7 +35,7 @@
             </div>
         @else
             <div class="overflow-x-auto">
-                <table class="mtg-table">
+                <table class="mtg-table mtg-table-stack">
                     <thead>
                         <tr>
                             <th>Datum</th>
@@ -48,11 +48,12 @@
                     <tbody>
                         @foreach($meetings as $meeting)
                             <tr>
-                                <td class="whitespace-nowrap">
+                                <td class="whitespace-nowrap" data-label="Datum">
                                     <div class="font-semibold text-gray-900">{{ $meeting->date->format('d.m.Y') }}</div>
                                     <div class="text-xs text-gray-500">{{ $meeting->start_time }} – {{ $meeting->end_time }}</div>
                                 </td>
-                                <td>
+                                <td class="mtg-td-main" data-label="Meeting">
+                                    <div class="min-w-0">
                                     <a href="{{ route('meetings.show', $meeting) }}" class="mtg-title-link font-semibold text-gray-900">{{ $meeting->title }}</a>
                                     @if($meeting->cancelled)
                                         <span class="mtg-badge mtg-badge-red ml-1">Abgesagt</span>
@@ -60,16 +61,17 @@
                                     @if($meeting->creator)
                                         <div class="text-xs text-gray-500">organisiert von {{ $meeting->creator->name }}</div>
                                     @endif
+                                    </div>
                                 </td>
-                                <td>
+                                <td data-label="Kontext">
                                     @if($meeting->isFree())
                                         <span class="mtg-badge mtg-badge-free"><i class="fas fa-globe"></i> Frei</span>
                                     @else
                                         <span class="mtg-badge mtg-badge-group"><i class="fas fa-users"></i> {{ $meeting->group?->name }}</span>
                                     @endif
                                 </td>
-                                <td class="text-right tabular-nums">{{ $meeting->themes_count }}</td>
-                                <td class="text-right">
+                                <td class="text-right tabular-nums" data-label="Themen">{{ $meeting->themes_count }}</td>
+                                <td class="text-right mtg-td-actions">
                                     <a href="{{ route('meetings.show', $meeting) }}" class="mtg-btn mtg-btn-secondary mtg-btn-sm">
                                         <i class="far fa-eye"></i> Öffnen
                                     </a>

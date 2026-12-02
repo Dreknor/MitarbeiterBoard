@@ -31,7 +31,7 @@
         @foreach($pastMeetings->groupBy(fn($m) => $m->date->format('Y')) as $jahr => $meetings)
             <h2 class="mtg-section-title mt-6 mb-3">{{ $jahr }}</h2>
             <div class="mtg-card overflow-x-auto">
-                <table class="mtg-table">
+                <table class="mtg-table mtg-table-stack">
                     <thead>
                         <tr>
                             <th>Datum</th>
@@ -47,17 +47,17 @@
                         @foreach($meetings as $meeting)
                             <tr data-search="{{ \Illuminate\Support\Str::lower($meeting->title.' '.$meeting->date->format('d.m.Y').' '.$meeting->themes->pluck('theme')->implode(' ')) }}"
                                 x-show="q === '' || $el.dataset.search.includes(q.toLowerCase())">
-                                <td class="whitespace-nowrap font-medium text-gray-900">{{ $meeting->date->format('d.m.Y') }}</td>
-                                <td>{{ $meeting->title }}</td>
-                                <td class="whitespace-nowrap text-gray-600">{{ $meeting->start_time }} – {{ $meeting->end_time }}</td>
-                                <td>
+                                <td class="whitespace-nowrap font-medium text-gray-900" data-label="Datum">{{ $meeting->date->format('d.m.Y') }}</td>
+                                <td class="mtg-td-main font-semibold text-gray-900" data-label="Titel">{{ $meeting->title }}</td>
+                                <td class="whitespace-nowrap text-gray-600" data-label="Uhrzeit">{{ $meeting->start_time }} – {{ $meeting->end_time }}</td>
+                                <td data-label="Status">
                                     @if($meeting->cancelled)
                                         <span class="mtg-badge mtg-badge-red">Abgesagt</span>
                                     @else
                                         <span class="mtg-badge mtg-badge-green">Durchgeführt</span>
                                     @endif
                                 </td>
-                                <td>
+                                <td data-label="Themen">
                                     @if($meeting->themes->count() > 0)
                                         <ul class="space-y-0.5">
                                             @foreach($meeting->themes as $theme)
@@ -71,17 +71,17 @@
                                         <span class="text-gray-400 italic">Keine Themen</span>
                                     @endif
                                 </td>
-                                <td>
+                                <td data-label="Rollen">
                                     @forelse($meeting->meetingTasks as $task)
                                         <div class="text-gray-700"><strong>{{ $task->role }}:</strong> {{ optional($task->user)->name }}</div>
                                     @empty
                                         <span class="text-gray-400">–</span>
                                     @endforelse
                                 </td>
-                                <td class="text-right whitespace-nowrap">
+                                <td class="text-right whitespace-nowrap mtg-td-actions">
                                     <a href="{{ url($group->name.'/export/'.$meeting->date->format('Y-m-d')) }}"
                                        class="mtg-btn mtg-btn-secondary mtg-btn-sm" title="Tagesprotokoll anzeigen">
-                                        <i class="fas fa-file-alt"></i> <span class="hidden md:inline">Protokoll</span>
+                                        <i class="fas fa-file-alt"></i> <span class="hidden sm:inline">Protokoll</span>
                                     </a>
                                     @if($meeting->cancelled)
                                         <form action="{{ route('meetings.reactivate', ['group' => $group->name, 'meeting' => $meeting->id]) }}"
@@ -89,7 +89,7 @@
                                               onsubmit="return confirm('Absage aufheben und Meeting wieder aktivieren?');">
                                             @csrf
                                             <button type="submit" class="mtg-btn mtg-btn-success mtg-btn-sm" title="Wieder aktivieren">
-                                                <i class="fas fa-undo"></i> <span class="hidden md:inline">Aktivieren</span>
+                                                <i class="fas fa-undo"></i> <span class="hidden sm:inline">Aktivieren</span>
                                             </button>
                                         </form>
                                     @endif

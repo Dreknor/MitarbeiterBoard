@@ -50,7 +50,7 @@
                         <span class="mtg-badge mtg-badge-gray">Vergangen</span>
                     @endif
                 </div>
-                <h1 class="text-2xl font-bold leading-tight break-words text-gray-900">{{ $meeting->title }}</h1>
+                <h1 class="text-xl sm:text-2xl font-bold leading-tight break-words text-gray-900">{{ $meeting->title }}</h1>
                 <div class="mtg-meta mt-3">
                     <span><i class="far fa-calendar-alt"></i>{{ $meeting->date->locale('de')->isoFormat('dddd, D. MMMM YYYY') }}</span>
                     <span><i class="far fa-clock"></i>{{ $meeting->start_time }} – {{ $meeting->end_time }} Uhr</span>
@@ -66,7 +66,7 @@
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
                 @if($meeting->effectiveMeetingUrl())
                     <a href="{{ $meeting->effectiveMeetingUrl() }}" target="_blank" rel="noopener" class="mtg-btn mtg-btn-primary">
                         <i class="fas fa-video"></i> Beitreten
@@ -113,10 +113,10 @@
         </div>
     @endif
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
 
         {{-- Hauptspalte --}}
-        <div class="lg:col-span-2 space-y-6">
+        <div class="xl:col-span-2 space-y-6 min-w-0">
 
             @if($meeting->description)
                 <div class="mtg-card p-5">
@@ -245,7 +245,7 @@
         </div>
 
         {{-- Seitenspalte --}}
-        <aside class="space-y-6">
+        <aside class="mtg-side">
 
             @include('meetings.partials.ergebnisboards', ['ergebnisboards' => $ergebnisboards, 'neuParameter' => ['meeting' => $meeting->id]])
 

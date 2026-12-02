@@ -55,7 +55,7 @@
                                  class="absolute left-0 mt-2 w-64 md:w-80 max-h-96 overflow-y-auto bg-white rounded-xl shadow-2xl border border-gray-200 z-50"
                                  style="display: none;">
                                 <div class="p-2 grid grid-cols-2 gap-1">
-                                    @for($x = \Carbon\Carbon::now(); $x->greaterThanOrEqualTo($oldest); $x->subMonth())
+                                    @for($x = \Carbon\Carbon::now(); $x->greaterThanOrEqualTo($oldest ?? \Carbon\Carbon::now()->startOfMonth()); $x->subMonth())
                                         <a href="{{url(request()->segment(1)."/archive/".$x->format('Y-m'))}}"
                                            class="px-3 py-2 text-sm hover:bg-blue-50 rounded-lg transition-colors duration-150 flex items-center justify-between group">
                                             <span class="font-medium text-gray-700 group-hover:text-blue-600">

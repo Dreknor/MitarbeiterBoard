@@ -63,7 +63,7 @@
                                         <span class="text-sm text-gray-600 hidden sm:inline">{{ $theme->ersteller->name }}</span>
                                     </div>
                                 </td>
-                                <td class="font-semibold text-gray-900">{{ $theme->theme }}</td>
+                                <td class="thm-td-title font-semibold text-gray-900">{{ $theme->theme }}</td>
                                 <td class="hidden md:table-cell text-sm text-gray-600 whitespace-nowrap">{{ $theme->date->format('d.m.Y') }}</td>
                                 <td class="hidden md:table-cell"><span class="thm-badge thm-badge-blue">{{ $theme->type->type }}</span></td>
                                 @if($group->hasAllocations)
@@ -77,10 +77,10 @@
                                     @endif
                                 </td>
                                 <td class="text-right whitespace-nowrap">
-                                    <a href="{{ url(request()->segment(1).'/themes/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm">
+                                    <a href="{{ url(request()->segment(1).'/themes/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm" title="Thema zeigen" aria-label="Thema zeigen">
                                         <i class="far fa-eye"></i> <span class="hidden sm:inline">zeigen</span>
                                     </a>
-                                    <a href="{{ url(request()->segment(1).'/protocols/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm hidden md:inline-flex">
+                                    <a href="{{ url(request()->segment(1).'/protocols/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm thm-btn-ab-md" title="Protokoll schreiben">
                                         <i class="far fa-sticky-note"></i> Protokoll
                                     </a>
                                 </td>

@@ -41,7 +41,7 @@
                         <tr id="{{ $theme->id }}"
                             class="{{ $theme->protocols->where('created_at', '>', \Carbon\Carbon::now()->startOfDay())->count() > 0 ? 'thm-row-protokoll' : '' }}">
                             <td class="text-sm text-gray-600">{{ $theme->ersteller->name }}</td>
-                            <td class="font-semibold text-gray-900">{{ $theme->theme }}</td>
+                            <td class="thm-td-title font-semibold text-gray-900">{{ $theme->theme }}</td>
                             <td class="hidden md:table-cell text-sm text-gray-600 whitespace-nowrap">{{ $theme->date->format('d.m.Y') }}</td>
                             <td class="text-right whitespace-nowrap">
                                 <a href="{{ url(request()->segment(1).'/themes/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm">

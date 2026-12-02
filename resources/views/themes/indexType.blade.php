@@ -40,7 +40,7 @@
                         <table class="thm-table">
                             <thead>
                                 <tr>
-                                    <th>Von</th>
+                                    <th class="hidden sm:table-cell">Von</th>
                                     <th>Thema</th>
                                     <th class="hidden md:table-cell">Datum</th>
                                     @if($group->hasAllocations)<th>Zugewiesen</th>@endif
@@ -52,8 +52,11 @@
                                 @foreach($typeThemes->sortByDesc('priority') as $theme)
                                     <tr id="{{ $theme->id }}" data-priority="{{ $theme->priority }}"
                                         class="{{ $theme->protocols->where('created_at', '>', \Carbon\Carbon::now()->startOfDay())->count() > 0 ? 'thm-row-protokoll' : '' }} {{ $theme->zugewiesen_an?->id === auth()->id() ? 'thm-row-assigned' : '' }}">
-                                        <td class="text-sm text-gray-600">{{ $theme->ersteller->name }}</td>
-                                        <td class="font-semibold text-gray-900">{{ $theme->theme }}</td>
+                                        <td class="hidden sm:table-cell text-sm text-gray-600">{{ $theme->ersteller->name }}</td>
+                                        <td class="thm-td-title font-semibold text-gray-900">
+                                            {{ $theme->theme }}
+                                            <span class="block sm:hidden text-xs font-normal text-gray-500 mt-0.5">{{ $theme->ersteller->name }}</span>
+                                        </td>
                                         <td class="hidden md:table-cell text-sm text-gray-600 whitespace-nowrap">{{ $theme->date->format('d.m.Y') }}</td>
                                         @if($group->hasAllocations)
                                             <td>@if($theme->zugewiesen_an != null)<span class="thm-badge thm-badge-amber">{{ $theme->zugewiesen_an?->name }}</span>@endif</td>
@@ -66,10 +69,10 @@
                                             @endif
                                         </td>
                                         <td class="text-right whitespace-nowrap">
-                                            <a href="{{ url(request()->segment(1).'/themes/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm">
+                                            <a href="{{ url(request()->segment(1).'/themes/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm" title="Thema zeigen" aria-label="Thema zeigen">
                                                 <i class="far fa-eye"></i> <span class="hidden sm:inline">zeigen</span>
                                             </a>
-                                            <a href="{{ url(request()->segment(1).'/protocols/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm hidden md:inline-flex">
+                                            <a href="{{ url(request()->segment(1).'/protocols/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm thm-btn-ab-md" title="Protokoll schreiben">
                                                 <i class="far fa-sticky-note"></i> Protokoll
                                             </a>
                                         </td>
