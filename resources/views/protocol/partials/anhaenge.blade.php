@@ -12,7 +12,7 @@
                 <a href="{{ url('/image/'.$media->id) }}" target="_blank" title="{{ $media->file_name }}"
                    class="text-blue-600 hover:underline min-w-0 flex-1 break-all sm:truncate" :class="weg.includes({{ $media->id }}) && 'line-through'">{{ $media->name }}</a>
                 <span class="text-xs text-gray-400 shrink-0 hidden sm:inline">{{ $media->human_readable_size }}</span>
-                <label class="shrink-0 inline-flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer rounded-lg px-2 min-h-9 hover:bg-red-50 hover:text-red-700" style="display:inline-flex; margin:0; font-weight:normal">
+                <label class="shrink-0 inline-flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer rounded-lg px-2 min-h-9 pointer-coarse:min-h-11 hover:bg-red-50 hover:text-red-700" style="display:inline-flex; margin:0; font-weight:normal">
                     <input type="checkbox" name="dateien_entfernen[]" value="{{ $media->id }}" class="accent-red-600"
                            @change="$event.target.checked ? weg.push({{ $media->id }}) : weg = weg.filter(i => i !== {{ $media->id }})">
                     entfernen
