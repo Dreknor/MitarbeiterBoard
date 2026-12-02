@@ -198,7 +198,8 @@
                                         <span class="text-xs text-gray-400 ml-1">von {{ $theme->ersteller?->name }}</span>
                                     </div>
                                 </div>
-                                <div class="shrink-0 w-full sm:w-44" id="priority_{{ $theme->id }}">
+                                <div class="mtg-agenda-side">
+                                <div class="mtg-agenda-prio" id="priority_{{ $theme->id }}">
                                     <div class="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">
                                         <span><i class="fas fa-sort-amount-down"></i> Priorität</span>
                                         @if($theme->priority !== null)<span class="text-gray-700">{{ round($theme->priority) }} %</span>@endif
@@ -217,7 +218,7 @@
                                         <div class="flex justify-between text-[10px] text-gray-400"><span>unwichtig</span><span>wichtig</span></div>
                                     @endif
                                 </div>
-                                <div class="flex items-center gap-1 shrink-0">
+                                <div class="mtg-agenda-actions">
                                     @if($canEditTheme)
                                         <a href="{{ route('meetings.themes.show', [$meeting, $theme, 'edit' => 1]) }}" class="mtg-btn-icon text-gray-500 hover:bg-gray-100" title="Thema bearbeiten" aria-label="Thema bearbeiten">
                                             <i class="fas fa-pen"></i>
@@ -234,6 +235,7 @@
                                             <i class="fas fa-unlink"></i>
                                         </button>
                                     </form>
+                                </div>
                                 </div>
                             </li>
                         @endforeach

@@ -273,8 +273,24 @@
 .meeting-wrapper .mtg-card-title i { @apply text-gray-400; }
 
 /* Agenda */
+/* Mobil: Nummer + Inhalt oben, Priorität und Aktionen darunter (eingerückt).
+   Ab sm: Priorität/Aktionen rechts neben dem Inhalt. Grid statt Flex, damit die
+   Titelspalte nie auf Buchstabenbreite zusammengedrückt wird. */
 .meeting-wrapper .mtg-agenda-item {
-    @apply flex items-start gap-3 px-5 py-4 border-b border-gray-100 hover:bg-gray-50/80 transition-colors;
+    @apply grid items-start gap-x-3 gap-y-3 border-b border-gray-100 hover:bg-gray-50/80 transition-colors;
+    grid-template-columns: 2rem minmax(0, 1fr);
+    padding: 1rem;
+}
+.meeting-wrapper .mtg-agenda-side {
+    grid-column: 2;
+    @apply flex items-center gap-2 min-w-0;
+}
+.meeting-wrapper .mtg-agenda-prio { @apply flex-1 min-w-0; }
+.meeting-wrapper .mtg-agenda-actions { @apply flex items-center gap-1 shrink-0; }
+@media (min-width: 640px) {
+    .meeting-wrapper .mtg-agenda-item { grid-template-columns: 2rem minmax(0, 1fr) auto; padding: 1rem 1.25rem; }
+    .meeting-wrapper .mtg-agenda-side { grid-column: 3; @apply gap-3; }
+    .meeting-wrapper .mtg-agenda-prio { flex: none; width: 11rem; }
 }
 .meeting-wrapper .mtg-agenda-item:last-child { border-bottom-width: 0; }
 .meeting-wrapper .mtg-agenda-num {
