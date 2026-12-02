@@ -20,10 +20,13 @@ function initThemeBoard() {
             data: { priority: $(this).val(), theme: themeId, _token: token },
             success(response) {
                 const percent = response.priority;
-                const cell = document.getElementById('priority_' + themeId);
-                if (cell) {
-                    cell.innerHTML = '<div class="thm-progress"><span style="width:' + percent + '%"></span></div>';
-                }
+                // Desktop-Spalte (#priority_ID) und mobile Anzeige unter dem Titel ([data-priority-cell])
+                const cells = new Set([document.getElementById('priority_' + themeId), ...document.querySelectorAll('[data-priority-cell="' + themeId + '"]')]);
+                cells.forEach((cell) => {
+                    if (!cell) return;
+                    const label = cell.querySelector(':scope > span');
+                    cell.innerHTML = (label ? label.outerHTML : '') + '<div class="thm-progress"><span style="width:' + percent + '%"></span></div>';
+                });
                 const row = document.getElementById(themeId);
                 if (row) {
                     row.dataset.priority = response.priority;

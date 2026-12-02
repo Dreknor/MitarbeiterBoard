@@ -9,12 +9,12 @@
 
     <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div class="flex items-center gap-3">
-            <a href="{{ route('meetings.index', ['group' => $group->name]) }}" class="mtg-btn mtg-btn-secondary">
+            <a href="{{ route('meetings.index', ['group' => $group->name]) }}" class="mtg-btn mtg-btn-secondary" aria-label="Zur Übersicht">
                 <i class="fas fa-arrow-left"></i> <span class="hidden sm:inline">Übersicht</span>
             </a>
             <div>
                 <h1 class="mtg-page-title text-2xl font-bold text-gray-900">
-                    <i class="fas fa-archive text-gray-400 mr-1"></i> Meetingsarchiv
+                    <i class="fas fa-archive text-gray-400 mr-1"></i> Meeting-Archiv
                 </h1>
                 <p class="text-sm text-gray-500 mt-0.5">Gruppe: {{ $group->name }} · {{ $pastMeetings->count() }} Meeting(s)</p>
             </div>
@@ -80,7 +80,7 @@
                                 </td>
                                 <td class="text-right whitespace-nowrap mtg-td-actions">
                                     <a href="{{ url($group->name.'/export/'.$meeting->date->format('Y-m-d')) }}"
-                                       class="mtg-btn mtg-btn-secondary mtg-btn-sm" title="Tagesprotokoll anzeigen">
+                                       class="mtg-btn mtg-btn-secondary mtg-btn-sm" title="Tagesprotokoll anzeigen" aria-label="Tagesprotokoll anzeigen">
                                         <i class="fas fa-file-alt"></i> <span class="hidden sm:inline">Protokoll</span>
                                     </a>
                                     @if($meeting->cancelled)
@@ -88,7 +88,7 @@
                                               method="POST" class="inline"
                                               onsubmit="return confirm('Absage aufheben und Meeting wieder aktivieren?');">
                                             @csrf
-                                            <button type="submit" class="mtg-btn mtg-btn-success mtg-btn-sm" title="Wieder aktivieren">
+                                            <button type="submit" class="mtg-btn mtg-btn-success mtg-btn-sm" title="Wieder aktivieren" aria-label="Meeting wieder aktivieren">
                                                 <i class="fas fa-undo"></i> <span class="hidden sm:inline">Aktivieren</span>
                                             </button>
                                         </form>

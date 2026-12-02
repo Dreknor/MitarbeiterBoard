@@ -80,7 +80,7 @@
                             <i class="fas fa-ellipsis-v"></i>
                         </button>
                         <div x-show="more" x-transition.opacity style="display:none;"
-                             class="absolute right-0 mt-2 w-56 rounded-xl bg-white shadow-lg border border-gray-100 py-1 z-20 text-gray-700">
+                             class="mtg-dropdown absolute right-0 mt-2 w-56 rounded-xl bg-white shadow-lg border border-gray-100 py-1 z-20 text-gray-700">
                             @if(! $isCancelled)
                                 <form action="{{ route('meetings.details.cancel', $meeting) }}" method="POST"
                                       onsubmit="return confirm('Meeting wirklich absagen? Eine Raumbuchung wird freigegeben.');">
@@ -414,11 +414,6 @@
                 </div>
             </section>
 
-            @if($meeting->group && $isGroupMember && $meeting->date->isToday())
-                <a href="{{ url($meeting->group->name . '/presence/' . $meeting->date->format('Ymd')) }}" class="mtg-btn mtg-btn-secondary w-full">
-                    <i class="far fa-edit"></i> Anwesenheit erfassen
-                </a>
-            @endif
         </aside>
     </div>
 

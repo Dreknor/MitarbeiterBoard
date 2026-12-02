@@ -84,6 +84,7 @@ class ProtocolController extends Controller
             'protocol'   => $request->input('protocol'),
             'creator_id' => auth()->id(),
         ]);
+        $protocol->dateienEntfernen($request->input('dateien_entfernen'));
         $protocol->dateienAnhaengen($request->file('files'));
 
         if ($request->completed == 1) {

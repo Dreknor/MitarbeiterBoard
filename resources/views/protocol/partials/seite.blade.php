@@ -78,23 +78,13 @@
 
                     <div>
                         <span class="thm-label">Dateien</span>
-                        @if($anhaenge->isNotEmpty())
-                            <ul class="mb-2 space-y-1">
-                                @foreach($anhaenge as $media)
-                                    <li class="flex items-center gap-2 text-sm min-w-0">
-                                        <i class="fas fa-file-download text-gray-400"></i>
-                                        <a href="{{ url('/image/'.$media->id) }}" target="_blank" class="text-blue-600 hover:underline truncate min-w-0">{{ $media->name }}</a>
-                                        <span class="text-xs text-gray-400 shrink-0">{{ $media->created_at->format('d.m.Y') }}</span>
-                                    </li>
-                                @endforeach
-                            </ul>
-                        @endif
+                        @if($bearbeiten) @include('protocol.partials.anhaenge', ['protocol' => $protocol]) @endif
                         @include('protocol.partials.dateien', ['id' => 'protokoll_dateien', 'label' => $anhaenge->isNotEmpty() ? 'Weitere Dateien anhängen' : 'Dateien anhängen'])
                     </div>
 
                     @if($kannSchliessen)
                         <label class="flex items-start gap-3 rounded-xl border border-gray-200 px-4 py-3 cursor-pointer hover:bg-gray-50" style="display:flex; margin:0; font-weight:normal">
-                            <input type="checkbox" name="completed" id="completed" value="1" class="mt-1 accent-blue-600" @checked(old('completed'))>
+                            <input type="checkbox" name="completed" id="completed" value="1" class="mt-0.5 w-5 h-5 shrink-0 accent-blue-600" @checked(old('completed'))>
                             <span class="text-sm">
                                 <span class="font-semibold text-gray-900">Thema damit abschließen</span>
                                 <span class="block text-gray-500">Das Thema wird nach dem Speichern geschlossen und verschwindet aus der Themenliste.</span>
@@ -204,7 +194,8 @@
     <script>
         tinymce.init({
             selector: '#protocolEditor',
-            lang: 'de',
+            language: 'de',
+            toolbar_drawer: 'sliding',
             height: window.innerWidth < 640 ? 360 : 480,
             menubar: window.innerWidth >= 768,
             autosave_ask_before_unload: true,
@@ -218,8 +209,7 @@
             toolbar: window.innerWidth < 640
                 ? 'undo redo | bold italic | bullist numlist | link | restoredraft'
                 : 'undo redo | bold italic backcolor forecolor | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | removeformat | link | restoredraft',
-            toolbar_mode: 'sliding',
-            table_default_attributes: { border: '1' },
+                        table_default_attributes: { border: '1' },
         });
         // Nach erfolgreichem Absenden keinen Entwurf mehr anbieten
         document.querySelector('form[action="{{ $action }}"]')?.addEventListener('submit', () => {

@@ -100,9 +100,10 @@
     <script>
         tinymce.init({
             selector: '#information',
-            lang: 'de',
-            height: 400,
-            menubar: true,
+            language: 'de',
+            toolbar_drawer: 'sliding',
+            height: window.innerWidth < 640 ? 400 : 400,
+            menubar: window.innerWidth >= 768,
             plugins: [
                 'advlist autolink lists link charmap',
                 'searchreplace visualblocks code',

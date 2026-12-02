@@ -46,6 +46,22 @@ class Protocol extends Model implements HasMedia, \OwenIt\Auditing\Contracts\Aud
     }
 
     /**
+     * Ausgewählte Anhänge beim Bearbeiten entfernen – nur eigene Medien dieses Protokolls.
+     */
+    public function dateienEntfernen($ids): int
+    {
+        $ids = array_map('intval', array_filter((array) $ids));
+        if ($ids === []) {
+            return 0;
+        }
+
+        $medien = $this->media()->whereIn('id', $ids)->get();
+        $medien->each->delete();
+
+        return $medien->count();
+    }
+
+    /**
      * Darf die Person das Protokoll noch bearbeiten? Ersteller:in innerhalb der Bearbeitungszeit
      * oder Thema mit "Protokoll änderbar".
      */

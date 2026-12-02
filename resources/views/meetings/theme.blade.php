@@ -164,6 +164,7 @@
                                             @csrf
                                             @method('PUT')
                                             <textarea name="protocol" class="mtg-textarea mtg-editor" rows="5">{{ $protocol->protocol }}</textarea>
+                                            @include('protocol.partials.anhaenge', ['protocol' => $protocol])
                                             @include('protocol.partials.dateien', ['id' => 'protokoll_'.$protocol->id.'_dateien', 'kompakt' => true, 'label' => $protocol->media->isNotEmpty() ? 'Weitere Dateien anhängen' : 'Dateien anhängen'])
                                             <div class="flex justify-end gap-2">
                                                 <button type="button" class="mtg-btn mtg-btn-secondary mtg-btn-sm" @click="editing = null">Abbrechen</button>
@@ -173,10 +174,10 @@
                                     @endif
 
                                     @if($protocol->media->isNotEmpty())
-                                        <ul class="mt-2 flex flex-wrap gap-2">
+                                        <ul class="mt-2 flex flex-wrap gap-2" @if($canEdit) x-show.important="editing !== {{ $protocol->id }}" @endif>
                                             @foreach($protocol->media->sortBy('name') as $media)
                                                 <li>
-                                                    <a href="{{ url('/image/' . $media->id) }}" target="_blank" class="mtg-link text-xs">
+                                                    <a href="{{ url('/image/' . $media->id) }}" target="_blank" class="mtg-link text-xs" title="{{ $media->file_name }}">
                                                         <i class="fas fa-file-download"></i> {{ $media->name }}
                                                     </a>
                                                 </li>
@@ -337,8 +338,9 @@
     <script>
         tinymce.init({
             selector: 'textarea.mtg-editor',
-            lang: 'de',
-            height: 280,
+            language: 'de',
+            toolbar_drawer: 'sliding',
+            height: window.innerWidth < 640 ? 360 : 280,
             menubar: false,
             autosave_ask_before_unload: true,
             autosave_interval: '40s',

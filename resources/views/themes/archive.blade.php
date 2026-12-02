@@ -11,7 +11,7 @@
 @endphp
 
 @section('content')
-<div x-data="archiveApp(@js($openDayIds))" x-cloak class="theme-archive-wrapper min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 pb-8 pt-4">
+<div x-data="archiveApp(@js($openDayIds))" x-cloak class="theme-archive-wrapper pb-8 pt-4">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         <!-- Sticky Header -->
@@ -117,8 +117,8 @@
                         <span class="sm:hidden">Reset</span>
                     </button>
                     <div class="hidden lg:block">
-                        <div class="flex items-center justify-end h-full text-sm text-gray-500">
-                            <span x-text="getFilteredThemesCount()"></span> Thema(en)
+                        <div class="flex items-center justify-end gap-1 h-full text-sm text-gray-500">
+                            <span x-text="getFilteredThemesCount()"></span> <span>Thema(en)</span>
                         </div>
                     </div>
                 </div>

@@ -140,7 +140,8 @@
                     let percent = responseText['priority'];
                     let element = document.getElementById('priority_' + theme);
                     if (element) {
-                        element.innerHTML = '<div class="mtg-progress"><span style="width:' + percent + '%"></span></div>';
+                        const label = element.querySelector(':scope > span');
+                        element.innerHTML = (label ? label.outerHTML : '') + '<div class="mtg-progress"><span style="width:' + percent + '%"></span></div>';
                     }
                     let row = document.getElementById(theme);
                     if (row) {

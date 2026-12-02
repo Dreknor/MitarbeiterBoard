@@ -42,7 +42,7 @@
                     <i class="fas fa-bars"></i> Aktionen <i class="fas fa-chevron-down text-xs" :class="open && 'rotate-180'"></i>
                 </button>
                 <div x-show="open" x-transition x-cloak style="display:none"
-                     class="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-gray-100 py-1 z-40 max-h-[75vh] overflow-y-auto text-gray-700">
+                     class="thm-dropdown absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-gray-100 py-1 z-40 max-h-[75vh] overflow-y-auto text-gray-700">
 
                     @can('share theme')
                         @if($theme->share == null)
@@ -440,9 +440,10 @@
     <script>
         tinymce.init({
             selector: '#quickProtocol',
-            lang: 'de',
-            height: 400,
-            menubar: true,
+            language: 'de',
+            toolbar_drawer: 'sliding',
+            height: window.innerWidth < 640 ? 400 : 400,
+            menubar: window.innerWidth >= 768,
             autosave_ask_before_unload: true,
             autosave_interval: '40s',
             plugins: [

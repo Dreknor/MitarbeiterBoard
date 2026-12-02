@@ -6,7 +6,11 @@
     {{-- Logo / Branding --}}
     <div class="sidebar-logo">
         <a href="{{ config('app.url') }}" style="display:flex;align-items:center;justify-content:center;text-decoration:none;width:100%;">
-            <img src="{{ asset('img/'.config('app.logo')) }}" alt="{{ env('APP_NAME') }}" style="width:100%;max-width:180px;height:auto;object-fit:contain;">
+            @if(filled(config('app.logo')))
+                <img src="{{ asset('img/'.config('app.logo')) }}" alt="{{ env('APP_NAME') }}" style="width:100%;max-width:180px;height:auto;object-fit:contain;">
+            @else
+                <span style="color:#fff;font-weight:700;font-size:1rem;">{{ env('APP_NAME') }}</span>
+            @endif
         </a>
         {{-- Mobile: Schließen-Button --}}
         <button id="sidebar-close-btn"

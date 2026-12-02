@@ -129,7 +129,9 @@
 }
 .theme-wrapper .thm-table tbody td { @apply px-3 py-3 align-middle border-b border-gray-100; }
 /* Lange Wörter (z. B. Komposita) dürfen umbrechen, sonst läuft die Tabelle auf dem Handy rechts heraus */
-.theme-wrapper .thm-table tbody td.thm-td-title { overflow-wrap: anywhere; min-width: 9rem; }
+.theme-wrapper .thm-table tbody td.thm-td-title { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; min-width: 9rem; }
+@media (min-width: 768px) { .theme-wrapper .thm-table tbody td.thm-td-title { min-width: 12rem; } }
+@media (min-width: 1024px) { .theme-wrapper .thm-table tbody td.thm-td-title { min-width: 16rem; } }
 .theme-wrapper .thm-table tbody tr { @apply transition-colors; }
 .theme-wrapper .thm-table tbody tr:hover { @apply bg-blue-50/60; }
 .theme-wrapper .thm-row-protokoll { @apply bg-emerald-100/70; }
@@ -212,6 +214,8 @@
 /* Floating Timer (Detailseite) */
 .theme-wrapper .thm-timer {
     @apply fixed bottom-5 right-5 z-40 bg-gray-900 text-white font-mono text-lg px-4 py-2 rounded-xl shadow-lg;
+    /* reine Anzeige – Tipps/Klicks gehen an das, was darunter liegt (z. B. „Speichern“) */
+    pointer-events: none;
 }
 .theme-wrapper .thm-timer.is-over { @apply bg-red-600; }
 
@@ -309,3 +313,28 @@
 /* Button erst ab md zeigen (`hidden md:inline-flex` greift nicht, weil .thm-btn ungelayert display setzt) */
 .theme-wrapper .thm-btn.thm-btn-ab-md { display: none; }
 @media (min-width: 768px) { .theme-wrapper .thm-btn.thm-btn-ab-md { display: inline-flex; } }
+
+/* ---------------------------------------------------------------
+ * Ausklappmenüs: auf dem Handy als Menü am unteren Bildschirmrand,
+ * damit sie nie links/rechts abgeschnitten werden.
+ * ------------------------------------------------------------- */
+@media (max-width: 639.98px) {
+    .theme-wrapper .thm-dropdown {
+        position: fixed !important;
+        left: .75rem !important; right: .75rem !important; top: auto !important; bottom: .75rem !important;
+        width: auto !important; margin-top: 0 !important;
+        max-height: 70vh !important; overflow-y: auto; z-index: 1050 !important;
+        box-shadow: 0 -4px 40px rgba(0, 0, 0, .25) !important;
+    }
+    .theme-wrapper .thm-dropdown :is(a, button):not(.thm-btn) { min-height: 2.75rem; }
+}
+
+/* Touch-Geräte: Bedienelemente mindestens 44 px groß (Apple/WCAG 2.5.5) */
+@media (pointer: coarse) {
+    .theme-wrapper .thm-btn, .theme-wrapper .thm-btn-icon { min-height: 2.75rem; min-width: 2.75rem; }
+    .theme-wrapper input[type="range"] { height: 2.75rem; touch-action: pan-y; }
+    .theme-wrapper input[type="checkbox"], .theme-wrapper input[type="radio"] { width: 1.25rem; height: 1.25rem; }
+}
+
+/* Lange deutsche Wörter in Titeln an Silbengrenzen trennen statt mitten im Wort */
+.theme-wrapper :is(h1, h2, h3, h4, .break-words, .thm-td-title) { hyphens: auto; -webkit-hyphens: auto; }

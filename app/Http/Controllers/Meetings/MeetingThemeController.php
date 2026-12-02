@@ -307,11 +307,14 @@ class MeetingThemeController extends Controller
         }
 
         $protocol->update(['protocol' => $request->input('protocol')]);
-        $neu = $protocol->dateienAnhaengen($request->file('files'));
+        $entfernt = $protocol->dateienEntfernen($request->input('dateien_entfernen'));
+        $neu      = $protocol->dateienAnhaengen($request->file('files'));
 
         return redirect()->route('meetings.themes.show', [$meeting, $theme])->with([
             'type'    => 'success',
-            'Meldung' => 'Protokoll aktualisiert.'.($neu ? ' '.$neu.' '.($neu === 1 ? 'Datei' : 'Dateien').' angehängt.' : ''),
+            'Meldung' => 'Protokoll aktualisiert.'
+                .($neu ? ' '.$neu.' '.($neu === 1 ? 'Datei' : 'Dateien').' angehängt.' : '')
+                .($entfernt ? ' '.$entfernt.' '.($entfernt === 1 ? 'Datei' : 'Dateien').' entfernt.' : ''),
         ]);
     }
 }

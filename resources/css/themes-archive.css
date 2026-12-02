@@ -24,6 +24,13 @@
 .theme-archive-wrapper h2,
 .theme-archive-wrapper h3 { margin: 0; }
 .theme-archive-wrapper p { margin: 0; }
+/* paper-dashboard/Bootstrap setzen h1–h6 ungelayert (49 px, dünn) – im Scope zurücksetzen */
+.theme-archive-wrapper :is(h1, h2, h3, h4, h5, h6) { font-weight: 700; font-size: 1rem; line-height: 1.5rem; text-transform: none; letter-spacing: normal; }
+.theme-archive-wrapper :is(h1, h2, h3, h4, h5, h6).text-sm { font-size: .875rem; line-height: 1.25rem; }
+.theme-archive-wrapper :is(h1, h2, h3, h4, h5, h6).text-lg { font-size: 1.125rem; line-height: 1.75rem; }
+.theme-archive-wrapper :is(h1, h2, h3, h4, h5, h6).text-xl { font-size: 1.25rem; line-height: 1.75rem; }
+.theme-archive-wrapper :is(h1, h2, h3, h4, h5, h6).text-2xl { font-size: 1.5rem; line-height: 2rem; }
+@media (min-width: 768px) { .theme-archive-wrapper :is(h1, h2, h3).md\:text-xl { font-size: 1.25rem; line-height: 1.75rem; } }
 .theme-archive-wrapper a { color: inherit; text-decoration: none; }
 .theme-archive-wrapper a:hover { text-decoration: none; }
 .theme-archive-wrapper ul,

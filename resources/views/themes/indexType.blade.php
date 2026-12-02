@@ -56,12 +56,20 @@
                                         <td class="thm-td-title font-semibold text-gray-900">
                                             {{ $theme->theme }}
                                             <span class="block sm:hidden text-xs font-normal text-gray-500 mt-0.5">{{ $theme->ersteller->name }}</span>
+                                            <div class="md:hidden mt-2 max-w-56" data-priority-cell="{{ $theme->id }}">
+                                                <span class="sr-only">Priorität</span>
+                                                @if ($theme->priorities->where('creator_id', auth()->id())->first())
+                                                    <div class="thm-progress" title="Priorität {{ $theme->priority }}"><span style="width: {{ $theme->priority }}%"></span></div>
+                                                @else
+                                                    <input type="range" min="1" max="100" value="0" data-theme="{{ $theme->id }}" class="w-full" aria-label="Priorität für {{ $theme->theme }} festlegen">
+                                                @endif
+                                            </div>
                                         </td>
                                         <td class="hidden md:table-cell text-sm text-gray-600 whitespace-nowrap">{{ $theme->date->format('d.m.Y') }}</td>
                                         @if($group->hasAllocations)
                                             <td>@if($theme->zugewiesen_an != null)<span class="thm-badge thm-badge-amber">{{ $theme->zugewiesen_an?->name }}</span>@endif</td>
                                         @endif
-                                        <td id="priority_{{ $theme->id }}" class="hidden md:table-cell">
+                                        <td id="priority_{{ $theme->id }}" data-priority-cell="{{ $theme->id }}" class="hidden md:table-cell">
                                             @if ($theme->priorities->where('creator_id', auth()->id())->first())
                                                 <div class="thm-progress"><span style="width: {{ $theme->priority }}%"></span></div>
                                             @else

@@ -5,7 +5,7 @@
 @endpush
 
 @section('content')
-<div class="theme-wrapper">
+<div class="theme-wrapper" x-data>
     <div class="mb-4">
         @if($group->use_meetings)
             <a href="{{ url($group->name.'/meetings') }}" class="thm-btn thm-btn-secondary"><i class="fas fa-arrow-left"></i> Zurück</a>
@@ -23,31 +23,36 @@
             <form method="post" action="{{ url($group->name.'/presences/add') }}">
                 @csrf
                 <div class="p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <p class="text-sm text-gray-500">Pro Person eine Auswahl antippen, dann speichern.</p>
+                        <button type="button" class="thm-btn thm-btn-secondary thm-btn-sm"
+                                @click="$el.closest('form').querySelectorAll('[role=radiogroup]').forEach(g => { if (!g.querySelector('input:checked')) g.querySelector('input[value=presence]').checked = true })">
+                            <i class="fas fa-check-double"></i> Übrige als anwesend
+                        </button>
+                    </div>
                     <ul class="space-y-2">
                         @foreach($users as $user)
-                            <li class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border border-gray-100 bg-gray-50/40">
-                                <div class="flex items-center gap-2 font-medium text-gray-800">
+                            <li class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 p-2 sm:p-3 rounded-xl border border-gray-100 bg-gray-50/40">
+                                <div class="flex items-center gap-2 font-medium text-gray-800 px-1 sm:px-0">
                                     @if($user->getMedia('profile')->count() != 0)
                                         <span class="thm-avatar"><img src="{{ $user->photo() }}" alt="" title="{{ $user->name }}"></span>
                                     @endif
                                     {{ $user->name }}
                                 </div>
-                                <div class="flex flex-wrap gap-4 text-sm">
-                                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                                        <input type="radio" name="presence_{{ $user->id }}" value="presence" class="accent-emerald-600"
-                                               @if($presences->where('user_id', $user->id)->where('presence', '1')->count() > 0) checked @endif>
-                                        Anwesend
-                                    </label>
-                                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                                        <input type="radio" name="presence_{{ $user->id }}" value="online" class="accent-blue-600"
-                                               @if($presences->where('user_id', $user->id)->where('online', '1')->count() > 0) checked @endif>
-                                        Online
-                                    </label>
-                                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                                        <input type="radio" name="presence_{{ $user->id }}" value="excused" class="accent-red-600"
-                                               @if($presences->where('user_id', $user->id)->where('excused', '1')->count() > 0) checked @endif>
-                                        Entschuldigt
-                                    </label>
+                                @php $eintrag = $presences->where('user_id', $user->id)->first(); @endphp
+                                <div class="grid grid-cols-3 gap-0.5 sm:gap-1 p-0.5 sm:p-1 rounded-xl bg-gray-100 w-full sm:w-auto sm:min-w-[22rem]" role="radiogroup" aria-label="Anwesenheit {{ $user->name }}">
+                                    @foreach([
+                                        'presence' => ['Anwesend', 'fa-check', 'peer-checked:bg-emerald-600', $eintrag?->presence],
+                                        'online'   => ['Online', 'fa-wifi', 'peer-checked:bg-blue-600', $eintrag?->online],
+                                        'excused'  => ['Entschuldigt', 'fa-ban', 'peer-checked:bg-red-600', $eintrag?->excused],
+                                    ] as $wert => [$text, $icon, $farbe, $aktiv])
+                                        <label class="relative cursor-pointer" style="display:block; margin:0">
+                                            <input type="radio" name="presence_{{ $user->id }}" value="{{ $wert }}" class="peer sr-only" @checked($aktiv)>
+                                            <span class="flex flex-col sm:flex-row items-center justify-center min-w-0 gap-0.5 sm:gap-1.5 min-h-12 sm:min-h-11 px-0.5 sm:px-2 rounded-lg text-[11px] sm:text-sm leading-tight font-semibold text-gray-600 transition-colors hover:bg-white/70 peer-checked:text-white peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 {{ $farbe }}">
+                                                <i class="fas {{ $icon }} text-xs"></i> <span class="text-center hyphens-auto break-words max-w-full">{{ $text }}</span>
+                                            </span>
+                                        </label>
+                                    @endforeach
                                 </div>
                             </li>
                         @endforeach
@@ -91,7 +96,7 @@
                     <li class="flex items-center justify-between gap-2 p-2 rounded-lg border border-gray-100 bg-white">
                         <span class="text-gray-800">{{ $guest->guest_name }}</span>
                         @if($date->isToday())
-                            <a href="{{ url($group->name.'/presences/'.$guest->id.'/deleteGuest') }}" class="thm-btn-icon w-8 h-8 text-red-500 hover:bg-red-50" title="Gast entfernen">
+                            <a href="{{ url($group->name.'/presences/'.$guest->id.'/deleteGuest') }}" class="thm-btn thm-btn-secondary thm-btn-sm text-red-500" title="Gast entfernen" aria-label="Gast {{ $guest->guest_name }} entfernen">
                                 <i class="fas fa-trash"></i>
                             </a>
                         @endif

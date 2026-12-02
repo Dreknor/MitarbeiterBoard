@@ -169,4 +169,29 @@ class ProtokollDateienTest extends TestCase
 
         $this->assertSame(['Agenda', 'Nachtrag'], $protocol->fresh()->getMedia()->pluck('name')->sort()->values()->all());
     }
+
+    /** @test */
+    public function beim_bearbeiten_koennen_anhaenge_entfernt_werden(): void
+    {
+        $protocol = Protocol::create(['creator_id' => $this->me->id, 'theme_id' => $this->theme->id, 'protocol' => '<p>Alt</p>']);
+        $behalten = $protocol->addMedia(UploadedFile::fake()->create('Behalten.pdf', 10))->toMediaCollection();
+        $weg      = $protocol->addMedia(UploadedFile::fake()->create('Weg.pdf', 10))->toMediaCollection();
+
+        // fremdes Medium darf nicht über dieses Protokoll gelöscht werden
+        $anderes = Protocol::create(['creator_id' => $this->me->id, 'theme_id' => $this->theme->id, 'protocol' => '<p>Anderes</p>']);
+        $fremd   = $anderes->addMedia(UploadedFile::fake()->create('Fremd.pdf', 10))->toMediaCollection();
+
+        $this->get(url('Steuergruppe/protocols/'.$protocol->id.'/edit'))
+            ->assertOk()
+            ->assertSee('name="dateien_entfernen[]"', false);
+
+        $this->put(url('Steuergruppe/protocols/'.$protocol->id), [
+            'protocol'          => '<p>Alt</p>',
+            'dateien_entfernen' => [$weg->id, $fremd->id],
+        ])->assertRedirect();
+
+        $this->assertSame(['Behalten'], $protocol->fresh()->getMedia()->pluck('name')->all());
+        $this->assertSame(['Fremd'], $anderes->fresh()->getMedia()->pluck('name')->all());
+        $this->assertNotNull($behalten->fresh());
+    }
 }
