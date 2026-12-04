@@ -61,7 +61,9 @@ class AbProfil
 
         'bildfaktor' => ['typ' => 'zahl', 'standard' => 1.5, 'min' => 1, 'max' => 3, 'schritt' => 0.25, 'label' => 'Abbildungen vergrößern', 'gruppe' => 'Seite', 'einheit' => '×'],
         'format' => ['typ' => 'auswahl', 'standard' => 'A4', 'werte' => ['A4', 'A3'], 'label' => 'Papierformat', 'gruppe' => 'Seite'],
-        'rand' => ['typ' => 'zahl', 'standard' => 15, 'min' => 8, 'max' => 30, 'schritt' => 1, 'label' => 'Seitenrand', 'gruppe' => 'Seite', 'einheit' => 'mm'],
+        'rand' => ['typ' => 'zahl', 'standard' => 15, 'min' => 5, 'max' => 30, 'schritt' => 1, 'label' => 'Seitenrand', 'gruppe' => 'Seite', 'einheit' => 'mm'],
+        // zusätzlich links: Platz für Lochung/Ordner oder für eine Lupe/einen Lesestab, den das Kind links anlegt
+        'heftrand' => ['typ' => 'zahl', 'standard' => 0, 'min' => 0, 'max' => 25, 'schritt' => 1, 'label' => 'Zusätzlicher Rand links (Lochung, Heftrand)', 'gruppe' => 'Seite', 'einheit' => 'mm'],
         'aufgabe_nicht_teilen' => ['typ' => 'schalter', 'standard' => true, 'label' => 'Aufgabe nie auf zwei Seiten teilen', 'gruppe' => 'Seite'],
     ];
 
@@ -133,6 +135,10 @@ class AbProfil
     public static function hash(array $werte): string
     {
         $werte = self::normalisieren($werte);
+        // später ergänzte Felder zählen nur, wenn sie vom Standard abweichen – sonst veralteten alle Fassungen
+        if ($werte['heftrand'] === 0) {
+            unset($werte['heftrand']);
+        }
         ksort($werte);
 
         return hash('sha256', json_encode($werte));
@@ -183,10 +189,11 @@ class AbProfil
             'ueberschrift_pt' => round($w['groesse'] * 1.35, 1),
             // Rechenkästchen wachsen mit der Schrift (mind. 5 mm); Spalten füllen die Satzbreite
             // Satzspiegel (für Lückenbreite und Umbruch-Schätzung)
-            'nutzbreite_pt' => round((($w['format'] === 'A3' ? 297 : 210) - 2 * $w['rand']) * $mmZuPt, 1),
+            'rand_links' => $w['rand'] + $w['heftrand'],
+            'nutzbreite_pt' => round((($w['format'] === 'A3' ? 297 : 210) - 2 * $w['rand'] - $w['heftrand']) * $mmZuPt, 1),
             'nutzhoehe_pt' => round((($w['format'] === 'A3' ? 420 : 297) - 2 * $w['rand']) * $mmZuPt, 1),
             'raster_pt' => $raster = max(round(5 * $mmZuPt, 1), round($w['groesse'] * 1.3, 1)),
-            'raster_spalten' => max(4, (int) floor(((($w['format'] === 'A3' ? 297 : 210) - 2 * $w['rand']) * $mmZuPt - $w['groesse'] * 1.6) / $raster)),
+            'raster_spalten' => max(4, (int) floor(((($w['format'] === 'A3' ? 297 : 210) - 2 * $w['rand'] - $w['heftrand']) * $mmZuPt - $w['groesse'] * 1.6) / $raster)),
         ]);
     }
 }

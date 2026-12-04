@@ -61,6 +61,11 @@ final class ErkennerVorgaben
         $liste = function (array $bausteine) use (&$liste): array {
             $ergebnis = [];
             foreach ($bausteine as $b) {
+                // gefüllte einspaltige Tabelle ohne Kopf (Kärtchen, Begriffe zum Zuordnen/Anmalen) = Wortspeicher
+                if ($b['typ'] === 'tabelle' && empty($b['kopfzeile']) && count($b['zeilen'] ?? []) >= 4
+                    && collect($b['zeilen'])->every(fn ($z) => count($z) === 1 && trim((string) $z[0]) !== '')) {
+                    $b = ['id' => $b['id'], 'typ' => 'kasten', 'titel' => '', 'inhalt' => [['typ' => 'text', 'text' => implode("\n", array_map(fn ($z) => trim((string) $z[0]), $b['zeilen']))]]];
+                }
                 // leere einspaltige Tabelle = Antwortlinien
                 if ($b['typ'] === 'tabelle' && ($b['zeilen'] ?? []) && collect($b['zeilen'])->every(fn ($z) => count($z) <= 1)) {
                     $koerper = ! empty($b['kopfzeile']) ? array_slice($b['zeilen'], 1) : $b['zeilen'];
@@ -426,6 +431,10 @@ final class ErkennerVorgaben
                 'zeilen' => $g(['type' => 'array', 'items' => $g(['type' => 'array', 'items' => ['type' => 'string']], ['minItems' => 1]), 'description' => 'Alle Zeilen mit allen Zellen als Text, leere Zellen als ""'], ['minItems' => 1]),
                 'kopfzeile' => ['type' => 'boolean'],
             ], ['zeilen'], 'Tabelle, Strichliste, Buchstabengitter (ein Buchstabe je Zelle)'),
+            'reihe' => $objekt('reihe', [
+                'eintraege' => $g(['type' => 'array', 'items' => $g(['type' => 'array', 'items' => $segment], ['minItems' => 1]), 'description' => 'Je Aufgabe eine Liste aus Text und Lücken, z. B. „1234 g = “, Lücke, „ kg“'], ['minItems' => 1]),
+                'spalten' => $g(['type' => 'integer', 'description' => 'Anzahl der Spalten im Original'], ['minimum' => 1, 'maximum' => 6]),
+            ], ['eintraege'], 'Aufgabenreihe: gleichartige kurze Aufgaben, die im Original nur aus Platzgründen in Spalten nebeneinander stehen'),
             'kasten' => $objekt('kasten', [
                 'titel' => ['type' => 'string', 'description' => 'Fette Überschrift im Kasten, z. B. „Merke!“'],
                 'text' => ['type' => 'string', 'description' => 'Vollständiger Text im Kasten, Zeilen mit \n trennen'],
@@ -481,6 +490,117 @@ final class ErkennerVorgaben
         ];
     }
 
+    /**
+     * Struktur → flaches KI-Format (wie die Erkennung antwortet): Unterbausteine mit teil_von_aufgabe, Bilder mit
+     * seite/box, Kästen mit text. Grundlage für den Gutachter, der dieselbe Liste korrigiert zurückgibt.
+     */
+    public static function zuRoh(array $struktur): array
+    {
+        $flach = function (array $b, bool $teil) {
+            $r = ['typ' => $b['typ']];
+            foreach (['text', 'nummer', 'inhalt', 'frage', 'optionen', 'mehrfach', 'angekreuzt', 'zeilen', 'kopfzeile', 'reihen', 'anzahl', 'lineatur', 'hoehe', 'beschreibung', 'eintraege', 'spalten', 'titel'] as $feld) {
+                if (array_key_exists($feld, $b)) {
+                    $r[$feld] = $b[$feld];
+                }
+            }
+            if ($b['typ'] === 'kasten') {
+                $r['text'] = AbStruktur::segmentText($b['inhalt'] ?? []);
+                unset($r['inhalt']);
+            }
+            if ($b['typ'] === 'bild' && ! empty($b['quelle'])) {
+                $r['seite'] = $b['quelle']['seite'];
+                $r['box'] = $b['quelle']['box'];
+            }
+            $r['teil_von_aufgabe'] = $teil;
+
+            return $r;
+        };
+        $liste = [];
+        foreach ($struktur['bausteine'] ?? [] as $b) {
+            $liste[] = $flach($b, false);
+            foreach ($b['kinder'] ?? [] as $k) {
+                $liste[] = $flach($k, true);
+            }
+        }
+
+        return ['seiten' => (int) ($struktur['seiten'] ?? 1), 'bausteine' => $liste];
+    }
+
+    /** Antwortschema des Gutachters: Befunde + vollständige (ggf. korrigierte) Bausteinliste. */
+    public static function gutachtenSchema(bool $grenzen = true): array
+    {
+        $basis = self::schema($grenzen);
+
+        return [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['befunde', 'geaendert', 'seiten', 'bausteine'],
+            'properties' => [
+                'befunde' => ['type' => 'array', 'items' => [
+                    'type' => 'object',
+                    'additionalProperties' => false,
+                    'required' => ['schwere', 'text'],
+                    'properties' => [
+                        'schwere' => ['type' => 'string', 'enum' => ['kritisch', 'wichtig', 'klein']],
+                        'text' => ['type' => 'string', 'description' => 'Kurzer Befund auf Deutsch für die Lehrkraft: was falsch war und was korrigiert wurde'],
+                    ],
+                ]],
+                'geaendert' => ['type' => 'boolean', 'description' => 'true, wenn bausteine gegenüber der Vorlage korrigiert wurden'],
+                'seiten' => $basis['properties']['seiten'],
+                'bausteine' => $basis['properties']['bausteine'],
+            ],
+        ];
+    }
+
+    /**
+     * Antwort des Gutachters auswerten. Die Korrektur wird nur übernommen, wenn sie keinen wesentlichen Inhalt
+     * verliert (Text ≥ 85 %, Bausteine ≥ 60 % der Vorlage) – ein Gutachter soll ergänzen und berichtigen, nicht kürzen.
+     *
+     * @return array{0: ?array, 1: array, 2: bool} [korrigierte Struktur|null, Befunde, Korrektur verworfen]
+     */
+    public static function gutachtenAuswerten(array $roh, array $vorher): array
+    {
+        $befunde = [];
+        foreach ((array) ($roh['befunde'] ?? []) as $b) {
+            $text = trim((string) ($b['text'] ?? ''));
+            // „… stimmt / ist korrekt / unverändert“ ist kein Befund – die Lehrkraft soll nur Fehler lesen
+            $nurBestaetigung = preg_match('/\b(stimmt|korrekt|richtig übernommen|unverändert|zulässig|in ordnung)\b/iu', $text)
+                && ! preg_match('/\b(fehlt|fehlte|falsch|ergänzt|korrigiert|jetzt|entfernt|ersetzt)\b/iu', $text);
+            if ($text !== '' && ! $nurBestaetigung) {
+                $befunde[] = ['schwere' => in_array($b['schwere'] ?? '', ['kritisch', 'wichtig', 'klein'], true) ? $b['schwere'] : 'klein', 'text' => mb_substr($text, 0, 400)];
+            }
+        }
+        if (empty($roh['geaendert']) || empty($roh['bausteine'])) {
+            return [null, array_slice($befunde, 0, 20), false];
+        }
+        $neu = self::struktur(['seiten' => $roh['seiten'] ?? $vorher['seiten'] ?? 1, 'bausteine' => $roh['bausteine']]);
+        $zeichen = fn (array $s) => mb_strlen(preg_replace('/[^\p{L}\p{N}]+/u', '', AbStruktur::klartext($s)) ?? '');
+        $vollstaendig = $zeichen($neu) >= 0.85 * $zeichen($vorher)
+            && AbStruktur::anzahl($neu['bausteine']) >= 0.6 * AbStruktur::anzahl($vorher['bausteine'] ?? []);
+
+        return $vollstaendig ? [$neu, array_slice($befunde, 0, 20), false] : [null, array_slice($befunde, 0, 20), true];
+    }
+
+    public const GUTACHTER_PROMPT = <<<'TXT'
+Du bist unabhängige Gutachterin für angepasste Arbeitsblätter: Lehrkraft für den Förderschwerpunkt Sehen (Großdruck, Kontrast, Orientierung auf dem Blatt) und erfahrene Grundschul- und Fachlehrkraft. Eine andere KI hat das Arbeitsblatt (Fotos/PDF) in Bausteine zerlegt; daraus wird es für ein Kind mit Sehbehinderung in großer Schrift neu gesetzt. Das Kind arbeitet damit selbstständig – jeder Fehler in den Bausteinen landet auf seinem Blatt.
+
+Vergleiche die Bausteine Zeile für Zeile mit dem Original und prüfe:
+1. Vollständigkeit: fehlt eine Aufgabe, Teilaufgabe, Tabellenzeile, Tabellenspalte (auch Antwortspalten ganz rechts mit vorgedruckten Einheiten/Kommas), ein Wert, ein Beispiel, ein Kasten, ein Bild, das man zum Lösen braucht?
+2. Abschreibfehler: Zahlen, Kommas, Einheiten, Brüche, Rechenzeichen, Wörter, Namen von abgebildeten Gegenständen (genau hinsehen: Zug ≠ Bus).
+3. Zuordnung und Reihenfolge: gehört Material (Kärtchen, Tabelle, Rechenfeld, Antwortzeile) zur richtigen Aufgabe, in der Reihenfolge des Blatts? Nummern richtig?
+4. Form nach den Erfassungsregeln unten: Aufgaben, die nur nebeneinander in Spalten stehen, sind eine reihe (keine tabelle, kein Fließtext); echte Tabellen haben alle Spalten und Köpfe (zweizeilige Köpfe wie beschrieben); Lücken, Kästchen für ein Zeichen (laenge 1), Schreiblinien und Rechenfelder dort, wo das Kind schreibt; vorgedruckte Hilfszeilen übernommen.
+5. Nichts Erfundenes: keine Lösungen, keine Kommentare, keine Texte, die nicht im Original stehen; Lösungsseiten, Punktefelder und Lehrkraft-Hinweise gehören nicht hinein.
+
+Antwort:
+- befunde: NUR echte Fehler (nie „stimmt“, „ist korrekt“, „unverändert“), jeder als kurzer deutscher Satz für die Lehrkraft (was war falsch, was ist jetzt richtig), schwere = kritisch (Aufgabe so nicht lösbar oder falsch), wichtig (erschwert die Arbeit deutlich), klein (Schönheitsfehler). Keine Befunde für Dinge, die stimmen. Keine Befunde über Layout, Schriftgröße oder Seitenumbrüche – die entstehen später automatisch aus dem Sehprofil.
+- geaendert = true und bausteine = die VOLLSTÄNDIGE korrigierte Liste (alle Bausteine, auch die unveränderten, im selben Format wie die Vorlage), wenn du etwas korrigierst. Ist alles richtig: geaendert = false, befunde = [] und bausteine = die Vorlage unverändert.
+- Format: antworte NUR mit einem JSON-Objekt {"befunde": [{"schwere": "kritisch|wichtig|klein", "text": "…"}], "geaendert": true|false, "seiten": n, "bausteine": [ … ]} – ohne Text davor oder danach. Die Bausteine haben dieselben Felder wie in der Vorlage (typ, text, nummer, inhalt mit {"typ":"text","text":…}/{"typ":"luecke","laenge":n}, zeilen, kopfzeile, eintraege, spalten, optionen, frage, reihen, anzahl, hoehe, beschreibung, seite, box, titel, teil_von_aufgabe).
+- Ändere nur, was nachweislich vom Original abweicht oder den Regeln widerspricht. Nichts kürzen, nichts zusammenfassen, Aufgaben nicht lösen. Bild-Bausteine mit seite und box beibehalten (Box nur korrigieren, wenn sie offensichtlich daneben liegt).
+
+Die Erfassungsregeln der ersten KI (gelten auch für deine Korrektur):
+
+TXT;
+
     public const PROMPT = <<<'TXT'
 Du erfasst Arbeitsblätter aus Schulen (Fotos oder PDF), damit sie für Kinder mit Sehbehinderung in großer Schrift neu gesetzt werden können. Eine Lehrkraft prüft dein Ergebnis anschließend. Alles, was das Kind lesen muss, muss als Text in den Bausteinen stehen – Bilder werden nur vergrößert übernommen und sind für diese Kinder oft schwer lesbar. Wörter, Zahlen und Sätze, die in oder neben einer Grafik stehen (Wortlisten, Zahlen am Rechenstrich, Beschriftungen zum Zuordnen), gehören deshalb immer zusätzlich als text, tabelle oder aufgabe in die Bausteine.
 
@@ -492,7 +612,8 @@ Bausteine (Feld typ):
 - aufgabe: nummerierte Aufgabe. nummer wie im Original, aber ohne Punkt („1“, nicht „1.“). inhalt = der Aufgabentext (Anweisung gehört in inhalt). Teilaufgaben a), b) sind eigene aufgabe-Bausteine. Alles, was zu einer Aufgabe gehört (Teilaufgaben, Tabelle, Schreiblinien, Ankreuzen, Rechenfeld, Zeichenfläche, Bild, Wortliste), folgt direkt danach mit teil_von_aufgabe = true. Bei allen anderen Bausteinen ist teil_von_aufgabe = false.
 - text: sonstiger Text, auch Antwortsätze wie „Antwort: Der Eintritt kostet ___.“ und Wortlisten zum Zuordnen (inhalt mit Lücken).
 - kasten: gerahmter Text – Merkkasten („Merke!“), Wortspeicher, Info-Kasten, Schild, Sprechblase, Preisliste. titel = fette Überschrift im Kasten (nur wenn sie im Original steht – nie selbst ausdenken, sonst ""), text = der VOLLSTÄNDIGE Text im Kasten (Zeilen mit \n trennen, Wörter eines Wortspeichers mit \n oder „ · “). Ein Kasten ohne text ist falsch. Text in Kästen NIE als bild erfassen.
-- tabelle: jede Tabelle mit ALLEN Zeilen und Zellen (zeilen = Liste von Zeilen, jede Zeile eine Liste von Zelltexten, leere Zellen ""; kopfzeile = true, wenn die erste Zeile Überschriften enthält). Strichlisten als Tabelle mit den Strichen als Text („IIII“), Buchstabengitter/Suchsel als Tabelle mit genau einem Buchstaben je Zelle. Eine Tabelle ohne zeilen ist falsch.
+- reihe: Aufgabenreihe („Päckchen“) – viele gleichartige, voneinander unabhängige kurze Aufgaben, die im Original nur aus Platzgründen in zwei oder mehr Spalten nebeneinander stehen: „1234 g = ___ kg“, „5 t ○ 5100 kg“ (Vergleichen), „3 · 4 = ___“, „7 + ___ = 10“. eintraege = je Aufgabe EINE Liste aus Text und Lücken (das ganze Päckchen in Lesereihenfolge – erst die erste Spalte von oben nach unten, dann die nächste), spalten = Spaltenzahl im Original. Ein Kreis oder Kästchen zum Eintragen eines Zeichens (<, >, =) ist eine luecke mit laenge 1. Keine tabelle dafür: Spalten ohne Überschrift und ohne Bedeutung sind keine Tabelle.
+- tabelle: echte Tabelle mit Bedeutung der Spalten/Zeilen (Spaltenköpfe, Stellenwerttafel, Umwandlungstabelle, Wertetabelle). Jede Tabelle mit ALLEN Zeilen und Zellen (zeilen = Liste von Zeilen, jede Zeile eine Liste von Zelltexten, leere Zellen ""; kopfzeile = true, wenn die erste Zeile Überschriften enthält). Strichlisten als Tabelle mit den Strichen als Text („IIII“), Buchstabengitter/Suchsel als Tabelle mit genau einem Buchstaben je Zelle. Eine Tabelle ohne zeilen ist falsch.
 - ankreuzen: Kästchen zum Ankreuzen. optionen = Beschriftungen der Kästchen. frage nur, wenn über den Kästchen eine eigene Frage steht. mehrfach = true bei eckigen Kästchen, wenn mehrere angekreuzt werden dürfen. angekreuzt = Indizes der im Original schon angekreuzten Kästchen (Beispiel).
 - rechenfeld: kariertes Feld/Rechenkästchen (reihen = genaue Anzahl der Kästchenreihen im Original). Vorgedruckte Hilfen im Feld als inhalt mit Lücken.
 - schreiblinien: freie Linien zum Schreiben ohne Text davor (anzahl = Zahl der Schreibzeilen wie im Original; lineatur = grundschule bei Grundschul-Lineatur – je Schreibzeile mehrere Hilfslinien bzw. ein graues Mittelband –, sonst einfach).
@@ -507,6 +628,16 @@ Sehgerechte Form – so umbauen, dass ein Kind mit Sehbehinderung ohne Suchen ar
 - Schreiblinien, Lücken und Kästchen stehen in der Reihenfolge immer NACH der Frage oder Beschriftung, zu der sie gehören – erst „Vokal am Ende:“, dann seine Linien, dann „Konsonant am Ende:“, dann dessen Linien.
 - Arbeitsraum nie weglassen: eine Frage, die einen Satz als Antwort verlangt, bekommt mindestens 2 schreiblinien; Rechenaufgaben mit Platz für Rechenwege oder Nebenrechnungen bekommen ein rechenfeld (mindestens 3 reihen); zeichenflaeche so hoch wie im Original (halbe Seite ≈ 10).
 - Zuordnen zu Bildern: die bild-Bausteine werden im Blatt der Reihe nach mit 1, 2, 3 … nummeriert – in der Tabelle links „Bild 1“, „Bild 2“ … in derselben Reihenfolge, rechts "".
+- Rechnen auf Kästchenpapier (Ziffern einzeln in Kästchen gedruckt): die Aufgabe selbst als text bzw. Eintrag einer reihe („542 + 49 = ___“), nie als tabelle. Vorgedruckte Hilfszeilen für Rechenschritte (halbschriftlich: in jeder Zeile stehen nur „+“ und „=“ bzw. „−“ und „=“ an festen Stellen) als reihe mit spalten = 1 und je Hilfszeile einem Eintrag „___ + ___ = ___“ – genau so viele Hilfszeilen wie im Original. Freie Kästchen zum Rechnen danach als rechenfeld.
+- Schriftliches Rechnen (Zahlen untereinander ins Gitter schreiben): erst die Zahlen als text (eine Zahl je Zeile), direkt danach das rechenfeld (teil_von_aufgabe = true); im Gitter vorgedruckte Zeichen und Einheiten (Rechenzeichen „+“, Einheit „g“ an den Einern, Ergebnisstrich) als inhalt des rechenfeld – nur, was wirklich dort steht (z. B. „+“ und „g“), nichts dazu erfinden.
+- Objektnamen bei Bildern genau benennen (Zug nicht Bus, Gießkanne nicht Kanne) – im Zweifel nach dem Aussehen, nicht raten.
+- Mehrere Rechenaufgaben nebeneinander in Spalten (Einmaleins-Päckchen, „a) ___, 553, ___“ Nachbarzahlen): eine reihe, kein Fließtext – jede Aufgabe ein eigener Eintrag.
+- Punktefelder für die Bewertung („/10“, „___ / 4 P.“) und Schul-/Klassenangaben im Kopf weglassen. Namens- und Datumsfeld immer übernehmen: als text direkt nach der Überschrift, je Feld eine Zeile („Name: “ Lücke, „\nDatum: “ Lücke).
+- Spalten erkennen: Stehen Aufgaben nur nebeneinander (gleich gebaut, keine Spaltenköpfe), ist das eine reihe – nie eine tabelle mit leeren Spalten. Eine tabelle nur, wenn Kopfzeile oder Kopfspalte den Zellen eine Bedeutung geben.
+- Tabellen mit zweizeiligem Kopf (z. B. „Tonnen | Kilogramm | Gramm“ und darunter je „H | Z | E“): beide Kopfzeilen als eigene Zeilen übernehmen, die obere Zeile mit dem Oberbegriff in JEDER Spalte, die er überspannt („Tonnen“, „Tonnen“, „Tonnen“, „Kilogramm“ …), kopfzeile = true. Vorgedruckte Beispielzeilen mit Ziffern übernehmen.
+- Tabellen vollständig bis zum rechten Rand: jede Spalte, auch Antwortspalten ganz rechts mit vorgedruckten Einheiten oder Kommas („umwandeln in … kg“, „ , kg“, „t   kg“) – vorgedruckte Teile als Zelltext übernehmen.
+- Zellen, in denen nur eine Einheit steht („g“, „kg“, „t“, „m“, „€“), sind Antwortfelder mit vorgedruckter Einheit – so übernehmen.
+- Zusammengehöriges bleibt zusammen und in der Reihenfolge des Blatts: erst die Aufgabe mit ihrer Nummer, dann (teil_von_aufgabe = true) ihr Material (Kärtchen, Wortspeicher, Tabelle), dann die Antwortzeile – nie Material einer Aufgabe vor deren Nummer.
 - Strichlisten/Zählaufgaben: tabelle mit zwei Spalten (Gegenstand | Anzahl bzw. Striche), nie mehr Spalten als im Original.
 - Kopfzeilen und Beschriftungen in der Sprache des Originals lassen (englisches Blatt: "true"/"false", nicht „richtig“/„falsch“).
 - Ankreuzen: mehrfach = true, sobald mehr als eine Antwort richtig sein kann („Kreuze alle … an“, Mehrfachauswahl, Option „beide“); nur bei genau einer richtigen Antwort false.

@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
  */
 class AbEinstellungenController extends Controller
 {
-    public const SCHALTER = ['ab_wochenplan_automatisch', 'ab_docx_ausgabe', 'ab_ms_schriften_laden'];
+    public const SCHALTER = ['ab_wochenplan_automatisch', 'ab_docx_ausgabe', 'ab_ms_schriften_laden', 'ab_ki_gutachten'];
 
     public const TEXTE = ['ab_ordner_vorlage', 'ab_datei_vorlage', 'ab_ki_limit_seiten', 'ab_ki_limit_euro', 'ab_ki_warnung_prozent'];
 
@@ -42,6 +42,7 @@ class AbEinstellungenController extends Controller
                 'ab_datei_vorlage' => $vorlagen['datei'],
                 'ab_wochenplan_automatisch' => \App\Services\Arbeitsblaetter\AbWochenplanService::automatikAn(),
                 'ab_docx_ausgabe' => (bool) settings('ab_docx_ausgabe'),
+                'ab_ki_gutachten' => \App\Services\Arbeitsblaetter\Ki\AbGutachten::aktiv(),
                 'ab_ms_schriften_laden' => (bool) settings('ab_ms_schriften_laden'),
                 'ab_ki_limit_seiten' => (string) (settings('ab_ki_limit_seiten') ?? '0'),
                 'ab_ki_limit_euro' => (string) (settings('ab_ki_limit_euro') ?? '0'),
@@ -75,6 +76,7 @@ class AbEinstellungenController extends Controller
             'ab_ki_warnung_prozent' => 'required|integer|min:1|max:100',
             'ab_wochenplan_automatisch' => 'sometimes|boolean',
             'ab_docx_ausgabe' => 'sometimes|boolean',
+            'ab_ki_gutachten' => 'sometimes|boolean',
             'ab_ms_schriften_laden' => 'sometimes|boolean',
         ], ['ab_ki_limit_euro.regex' => 'Bitte einen Betrag in Euro angeben (z. B. 20 oder 12,50).']);
 

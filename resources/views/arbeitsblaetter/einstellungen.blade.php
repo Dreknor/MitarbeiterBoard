@@ -54,6 +54,9 @@
                         <input type="hidden" name="ab_docx_ausgabe" value="0">
                         <label class="ab-check"><input type="checkbox" name="ab_docx_ausgabe" value="1" @checked(old('ab_docx_ausgabe', $werte['ab_docx_ausgabe']))>
                             <span><strong>Zusätzlich Word-Datei (DOCX)</strong><br><span class="text-slate-500">Neben dem PDF auch eine bearbeitbare Word-Datei erzeugen.</span></span></label>
+                        <input type="hidden" name="ab_ki_gutachten" value="0">
+                        <label class="ab-check"><input type="checkbox" name="ab_ki_gutachten" value="1" @checked(old('ab_ki_gutachten', $werte['ab_ki_gutachten']))>
+                            <span><strong>KI-Gutachter prüft jede Erkennung</strong><br><span class="text-slate-500">Nach der Erkennung vergleicht ein zweites, stärkeres Modell ({{ config('arbeitsblaetter.ki.gutachten_modell') ?: config('arbeitsblaetter.ki.nachfrage_modell') }}) das Ergebnis mit dem Original, berichtigt fehlende oder falsch abgeschriebene Teile und meldet seine Befunde im Editor. Kostet zusätzlich etwa 5–15 Cent je Blatt (zählt zum KI-Limit) und dauert ein bis zwei Minuten länger.</span></span></label>
                     </div>
                 </section>
 

@@ -20,6 +20,9 @@ return [
         'modell' => env('AB_KI_MODELL', 'claude-haiku-5-5'),
         // Wirkt ein Ergebnis unvollständig, fragt die App einmal dieses (stärkere) Modell; leer = gleiches Modell
         'nachfrage_modell' => env('AB_KI_NACHFRAGE_MODELL', 'claude-sonnet-5-5'),
+        // KI-Gutachter nach der Erkennung (Einstellung „ab_ki_gutachten“): leer = Nachfrage-Modell
+        'gutachten_modell' => env('AB_KI_GUTACHTEN_MODELL', ''),
+        'gutachten_aufwand' => env('AB_KI_GUTACHTEN_AUFWAND', 'medium'),
         'schluessel' => env('AB_KI_SCHLUESSEL', ''),
         // Sekunden je KI-Anfrage. Danach versucht Gemini das Ersatzmodell bzw. der Auftrag wiederholt.
         'timeout' => (int) env('AB_KI_TIMEOUT', 120),

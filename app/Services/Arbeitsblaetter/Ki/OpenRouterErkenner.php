@@ -143,7 +143,7 @@ class OpenRouterErkenner implements AbErkenner
         $roh = ErkennerVorgaben::jsonLesen((string) $text);
         if (! is_array($roh)) {
             throw new AbErkennungFehler($grund === 'length'
-                ? 'Das Blatt ist zu umfangreich für eine Erkennung. Bitte in mehreren Teilen erfassen.'
+                ? AbErkennungFehler::ZU_LANG
                 : 'Die Antwort des Modells konnte nicht gelesen werden.', $this->istKostenlos());
         }
 

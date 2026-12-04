@@ -239,7 +239,7 @@ class AbSatzService
         $rand = Converter::cmToTwip($l['rand'] / 10);
         $abschnitt = $word->addSection([
             'paperSize' => $l['format'],
-            'marginTop' => $rand, 'marginBottom' => $rand, 'marginLeft' => $rand, 'marginRight' => $rand,
+            'marginTop' => $rand, 'marginBottom' => $rand, 'marginLeft' => Converter::cmToTwip($l['rand_links'] / 10), 'marginRight' => $rand,
         ]);
         if ($fusszeile) {
             $abschnitt->addFooter()->addText($fusszeile, ['size' => 9]);
@@ -272,6 +272,36 @@ class AbSatzService
      * - Atkinson Hyperlegible hat eine Null mit Schrägstrich („Ø“-Verwechslung, v. a. in Mathe) –
      *   Nullen werden mit einer Schrift ohne Schrägstrich gesetzt.
      */
+    /** Einheiten, die nie von ihrer Zahl getrennt werden („5100 kg“, „3/4 t“, „1,50 €“). */
+    public const EINHEITEN = 'mg|g|kg|t|mm|cm|dm|m|km|ml|cl|l|hl|ct|€|s|min|h|°C|%|m²|m³|cm²|dm²|km²|cm³';
+
+    /** Leerzeichen zwischen Zahl und Einheit → geschütztes Leerzeichen (Satz und Breitenschätzung). */
+    public static function einheitenBinden(string $text): string
+    {
+        $text = preg_replace('/(\d|[½¼¾])[ \t]+('.self::EINHEITEN.')(?![\p{L}\d])/u', "$1\u{00A0}$2", $text) ?? $text;
+
+        // zusammengesetzte Größe („4 t 250 kg“, „3 kg 1 g“) bleibt eine Einheit – sonst liest das Kind zwei Angaben
+        return preg_replace('/(\x{00A0}(?:'.self::EINHEITEN.'))[ \t]+(?=\d[\d.,\/]*\x{00A0}(?:'.self::EINHEITEN.')(?![\p{L}\d]))/u', "$1\u{00A0}", $text) ?? $text;
+    }
+
+    /** Zelle, in der nur eine Einheit steht: Antwortfeld mit vorgedruckter Einheit („___ kg“). */
+    public static function nurEinheit(string $zelle): bool
+    {
+        // auch Vorlagen wie „, kg“, „t   kg“, „, t“ (Komma und Einheiten vorgedruckt, Zahlen fehlen)
+        return (bool) preg_match('/^\s*[,.:]?\s*(?:'.self::EINHEITEN.')(?:\s+[,.:]?\s*(?:'.self::EINHEITEN.'))*\s*$/u', $zelle);
+    }
+
+    /** Antwortvorlage „t kg“ / „, kg“: vor jedem vorgedruckten Teil Platz für die Zahl. */
+    public static function einheitenVorlageHtml(string $zelle, array $l): string
+    {
+        $teile = preg_split('/\s+/u', trim(preg_replace('/([,.:])/u', ' $1 ', $zelle) ?? $zelle)) ?: [];
+        // in em: die Tabellenschrift kann kleiner sein als die Profilgröße
+        // Platz für bis zu drei handgeschriebene Ziffern vor jedem vorgedruckten Teil („___ t ___ kg“, „___ , ___ kg“)
+        $platz = '<span style="display: inline-block; width: 2.8em"></span>';
+
+        return implode('', array_map(fn ($t) => $platz.e($t), array_filter($teile, fn ($t) => $t !== '')));
+    }
+
     public static function textHtml(string $text, array $l): string
     {
         $text = (string) $text;
@@ -285,7 +315,7 @@ class AbSatzService
             return '<span class="ab-striche" title="'.$anzahl.'">'.$html.'</span>';
         }
 
-        $text = self::matheMarken($text);
+        $text = self::matheMarken(self::einheitenBinden($text));
         $nullErsetzen = ($l['schrift'] ?? '') === 'atkinson';
         // Terme: Zahl (Operator Zahl)+ bzw. gemischte Zahl „2 2/11“ – als Ganzes zusammenhalten
         $zahl = '(?:\d+\s\d+\/\d+|\(?\d+(?:[.,]\d+)?\)?)';
@@ -309,7 +339,11 @@ class AbSatzService
             }
             if ($nullErsetzen) {
                 // Entities („&#039;“) bleiben heil
-                $stueck = preg_replace_callback('/(?<![&#\d])[−-]?\d*0[\d.,]*(?<=\d)(?![\d;])|(?<![&#\d])[−-]?\d+[.,]\d*0[\d.,]*(?<=\d)(?![\d;])/u', fn ($m) => $nullSpan($m[0]), $stueck) ?? $stueck;
+                // die Einheit gehört mit in die Spanne – DomPDF bricht an Span-Grenzen trotz geschütztem Leerzeichen um („30 | g“)
+                // ganze (zusammengesetzte) Größe in eine Spanne, sobald irgendwo eine Null vorkommt
+                $u = '(?:'.self::EINHEITEN.')(?![\p{L}\d])';
+                $stueck = preg_replace_callback('/(?<![&#\d])[−-]?\d[\d.,]*(?<=\d)(?![\d;])(?:\x{00A0}'.$u.'(?:\x{00A0}\d[\d.,]*\x{00A0}'.$u.')*)?/u',
+                    fn ($m) => str_contains($m[0], '0') ? $nullSpan($m[0]) : $m[0], $stueck) ?? $stueck;
             }
             $html .= $stueck;
         }
@@ -347,11 +381,16 @@ class AbSatzService
         }, $text) ?? $text;
         $text = preg_replace('/\^\s*\(?([−\-]?\d+)\)?/u', self::HOCH[0].'$1'.self::HOCH[1], $text) ?? $text;
 
+        // Bruchzeichen (½, ¼ …) sind im Druck winzig – wie „1/2“ als echter Bruch setzen
+        $zeichen = ['½' => '1/2', '¼' => '1/4', '¾' => '3/4', '⅓' => '1/3', '⅔' => '2/3', '⅛' => '1/8', '⅕' => '1/5', '⅒' => '1/10'];
+        $text = preg_replace_callback('/(\d?)\s?([½¼¾⅓⅔⅛⅕⅒])/u', fn ($m) => ($m[1] !== '' ? $m[1].' ' : '').$zeichen[$m[2]], $text) ?? $text;
         $bruch = '(?<![\d\/.,])(\d{1,4})\/(\d{1,4})(?![\d\/])';
-        $mathe = preg_match('/[=+·×:\x{E002}]|[(−\-]\d+\/\d|\d\s\d+\/\d|br(u|ü)ch/iu', $text) || preg_match('/^\s*[(−\-]?\d+\/\d+\)?\s*$/u', $text);
+        $mathe = preg_match('/[=+·×:\x{E002}]|[(−\-]\d+\/\d|\d\s\d+\/\d|br(u|ü)ch/iu', $text) || preg_match('/^\s*[(−\-]?\d+\/\d+\)?\s*$/u', $text)
+            // Bruch mit Einheit („1/2 t“, „3/4 kg“) ist immer ein Bruch, kein Datum oder „Klasse 5/6“
+            || preg_match('/\d\/\d+[\s\x{00A0}]('.self::EINHEITEN.')(?![\p{L}\d])/u', $text);
         if ($mathe && preg_match('/'.$bruch.'/u', $text)) {
             // gemischte Zahl: Ganzes und Bruch nicht trennen
-            $text = preg_replace('/(\d)\s+(?=\d{1,4}\/\d)/u', "$1\u{00A0}", $text) ?? $text;
+            $text = preg_replace('/(\d)[\s\x{00A0}]+(?=\d{1,4}\/\d)/u', "$1\u{00A0}", $text) ?? $text;
             $text = preg_replace('/'.$bruch.'/u', self::BRUCH[0].'$1'.self::BRUCH[1].'$2'.self::BRUCH[2], $text) ?? $text;
         }
 
@@ -629,6 +668,19 @@ class AbSatzService
                 }
                 break;
 
+            case 'reihe':
+                // Aufgabenreihe: eine Aufgabe je Absatz (Word bricht selbst um), Kästchen für Ein-Zeichen-Lücken
+                foreach ($b['eintraege'] ?? [] as $eintrag) {
+                    $text = '';
+                    foreach ($eintrag as $s) {
+                        $text .= ($s['typ'] ?? '') === 'luecke'
+                            ? ((int) $s['laenge'] <= 1 ? ' ☐ ' : ' '.str_repeat('_', max(6, (int) round(max($l['luecke_min'] / 4, $s['laenge'] * 1.4)))).' ')
+                            : (string) $s['text'];
+                    }
+                    $ziel->addText(self::einheitenBinden(trim(preg_replace('/ {2,}/u', ' ', $text) ?? $text)), $schrift, $einzug);
+                }
+                break;
+
             case 'kasten':
                 $kasten = $ziel->addTable(['borderSize' => max(4, $linie), 'borderColor' => $farbe, 'cellMargin' => 120, 'width' => 100 * 50, 'unit' => 'pct']);
                 $kasten->addRow(null, ['cantSplit' => true]);
@@ -692,7 +744,7 @@ class AbSatzService
                     $pfad = $this->tempDatei('ab_bild_', 'png');
                     file_put_contents($pfad, $inhalt);
                     $temp[] = $pfad;
-                    $breiteMm = ($l['seite_breite_mm'] - 2 * $l['rand']) * min(1, max(0.15, ($b['quelle']['box'][2] ?? 0.45) - ($b['quelle']['box'][0] ?? 0)) * $l['bildfaktor']);
+                    $breiteMm = ($l['seite_breite_mm'] - $l['rand'] - $l['rand_links']) * min(1, max(0.15, ($b['quelle']['box'][2] ?? 0.45) - ($b['quelle']['box'][0] ?? 0)) * $l['bildfaktor']);
                     try {
                         $ziel->addImage($pfad, array_merge($einzug, ['width' => Converter::cmToPoint($breiteMm / 10)]));
                     } catch (\Throwable $e) {

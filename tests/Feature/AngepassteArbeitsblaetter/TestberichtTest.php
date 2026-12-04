@@ -88,7 +88,7 @@ class TestberichtTest extends TestCase
         $this->assertCount(2, $this->erkenner->aufrufe, 'einmal nachgefragt');
         $this->assertSame(AngepasstesBlatt::ZU_PRUEFEN, $blatt->status);
         $this->assertStringContainsString('vermutlich unvollständig', implode(' ', $blatt->ki_hinweise));
-        $this->assertSame(6.0, (float) AbKiVerbrauch::sum('kosten_cent'), 'beide Anfragen verbucht');
+        $this->assertSame(7.5, (float) AbKiVerbrauch::sum('kosten_cent'), 'beide Anfragen und das Gutachten (1,5 ct) verbucht');
     }
 
     public function test_nachfrage_modell_der_claude_treiber(): void
@@ -181,13 +181,13 @@ class TestberichtTest extends TestCase
         $this->assertSame([1, 4, 7], array_column(array_column(array_filter($e->struktur['bausteine'], fn ($b) => $b['typ'] === 'bild'), 'quelle'), 'seite'));
         $this->assertSame(9.0, $e->kostenCent, 'Kosten aller Abschnitte');
 
-        // Fotos: 5 Seiten → 3 + 2, kurze Blätter gehen im Ganzen
+        // Fotos: jedes einzeln (ein Foto braucht schon viele Bausteine – drei Fotos sprengten die Antwortlänge)
         $this->erkenner->aufrufe = [];
         $foto = ['inhalt' => $this->bildInhalt(), 'mime' => 'image/jpeg'];
         $seitenweise->erkennen(array_fill(0, 5, $foto));
-        $this->assertSame([3, 2], array_map(fn ($a) => count($a['seiten']), $this->erkenner->aufrufe));
+        $this->assertSame([1, 1, 1, 1, 1], array_map(fn ($a) => count($a['seiten']), $this->erkenner->aufrufe));
         $this->erkenner->aufrufe = [];
-        $seitenweise->erkennen([$foto, $foto]);
+        $seitenweise->erkennen([$foto]);
         $this->assertCount(1, $this->erkenner->aufrufe);
     }
 
@@ -197,7 +197,7 @@ class TestberichtTest extends TestCase
         // Strichliste als echte Striche (Fünfergruppe), Null ohne Schrägstrich, Terme brechen nicht um
         $this->assertSame(6, substr_count(AbSatzService::textHtml('IIIIII', $l), 'class="ab-strich"'));
         $this->assertStringContainsString('ab-strich-luecke', AbSatzService::textHtml('I I I I I I', $l));
-        $this->assertStringContainsString('<span class="ab-null">10</span>', AbSatzService::textHtml('10 €', $l), 'ganze Zahl in einem Span – DomPDF bricht an Span-Grenzen');
+        $this->assertStringContainsString("<span class=\"ab-null\">10\u{00A0}€</span>", AbSatzService::textHtml('10 €', $l), 'ganze Zahl samt Einheit in einem Span – DomPDF bricht an Span-Grenzen');
         $this->assertStringContainsString('<span class="ab-null">−0,1</span>', AbSatzService::textHtml('(−0,1)', $l));
         $this->assertStringContainsString('&#039;', AbSatzService::textHtml("It's 10", $l), 'Entities bleiben heil');
         $this->assertStringContainsString("2\u{00A0}<span class=\"ab-bruch\">", AbSatzService::textHtml('Rechne 7/25 + 2 2/11 = x', $l), 'gemischte Zahl bleibt zusammen');
@@ -341,7 +341,7 @@ Messer"],
         ]), AbProfil::normalisieren([]), 'pdf');
         $this->assertSame(1, substr_count($html, '<th>Present</th>'), 'Kopf nur einmal');
         $this->assertStringContainsString('<td>He is</td>', $html);
-        $this->assertSame(4, substr_count($html, '<tr>') - 2, 'I go, We need, He is + Zeile der zweiten Tabelle; leere Teile fallen weg');
+        $this->assertSame(4, substr_count($html, '<tr>') - 2 - substr_count($html, '<table class="ab-block">'), 'I go, We need, He is + Zeile der zweiten Tabelle; leere Teile fallen weg');
         $this->assertStringNotContainsString('ab-stapel"', $html);
         $this->assertMatchesRegularExpression('/<th style="width: [\d.]+%">A<\/th>/', $html);
         $this->assertStringContainsString('<div>A Betonung auf langer Handlung</div>', $html);

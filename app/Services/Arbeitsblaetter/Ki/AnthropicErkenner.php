@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Http;
  * Konfiguration: `config('arbeitsblaetter.ki')` (AB_KI_*). Kosten werden aus den gemeldeten
  * Token und den Preisen in der Config geschätzt (Cent).
  */
-class AnthropicErkenner implements AbErkenner
+class AnthropicErkenner implements AbErkenner, AbGutachter
 {
     public const API_VERSION = '2026-10-21';
 
@@ -80,41 +80,14 @@ class AnthropicErkenner implements AbErkenner
             'fallbacks' => 'default',
         ];
 
-        $start = microtime(true);
-        $url = (string) config('arbeitsblaetter.ki.url');
-        try {
-            $antwort = Http::withHeaders([
-                'x-api-key' => (string) config('arbeitsblaetter.ki.schluessel'),
-                'anthropic-version' => self::API_VERSION,
-                'anthropic-beta' => self::FALLBACK_BETA,
-                'content-type' => 'application/json',
-            ])->timeout((int) config('arbeitsblaetter.ki.timeout', 180))
-                ->post($url, $anfrage);
-            KiProtokoll::aufzeichnen($this->anbieter(), $this->modell(), $url, $anfrage, $antwort, KiProtokoll::fehlerText($antwort), $start);
-        } catch (ConnectionException $e) {
-            KiProtokoll::aufzeichnen($this->anbieter(), $this->modell(), $url, $anfrage, null, $e, $start);
-            throw new AbErkennungFehler('Die KI ist nicht erreichbar: '.$e->getMessage(), true);
-        }
-
-        if ($antwort->status() === 429 || $antwort->status() >= 500) {
-            throw new AbErkennungFehler('Die KI ist überlastet (HTTP '.$antwort->status().'). Es wird später erneut versucht.', true, $antwort->status());
-        }
-        if (! $antwort->successful()) {
-            $meldung = (string) data_get($antwort->json(), 'error.message', 'HTTP '.$antwort->status());
-            throw new AbErkennungFehler('Die KI hat die Anfrage abgelehnt: '.mb_substr($meldung, 0, 300));
-        }
-
-        $daten = $antwort->json();
+        $daten = $this->senden($anfrage, (int) config('arbeitsblaetter.ki.timeout', 180));
         $grund = (string) ($daten['stop_reason'] ?? '');
-        if ($grund === 'refusal') {
-            throw new AbErkennungFehler('Die KI hat die Erkennung abgelehnt. Bitte das Blatt manuell erfassen.');
-        }
 
         $text = collect($daten['content'] ?? [])->where('type', 'text')->pluck('text')->implode('');
         $roh = ErkennerVorgaben::jsonLesen($text);
         if (! is_array($roh)) {
             throw new AbErkennungFehler($grund === 'max_tokens'
-                ? 'Das Blatt ist zu umfangreich für eine Erkennung. Bitte in mehreren Teilen erfassen.'
+                ? AbErkennungFehler::ZU_LANG
                 : 'Die Antwort der KI konnte nicht gelesen werden.');
         }
 
@@ -127,6 +100,94 @@ class AnthropicErkenner implements AbErkenner
             $this->anbieter(),
             (string) ($daten['model'] ?? $this->modell()),
         );
+    }
+
+    /** Anfrage an die Messages API senden (mit Protokoll); Fehler werden zu {@see AbErkennungFehler}. */
+    private function senden(array $anfrage, int $timeout): array
+    {
+        $start = microtime(true);
+        $url = (string) config('arbeitsblaetter.ki.url');
+        try {
+            $antwort = Http::withHeaders([
+                'x-api-key' => (string) config('arbeitsblaetter.ki.schluessel'),
+                'anthropic-version' => self::API_VERSION,
+                'anthropic-beta' => self::FALLBACK_BETA,
+                'content-type' => 'application/json',
+            ])->timeout($timeout)
+                ->post($url, $anfrage);
+            KiProtokoll::aufzeichnen($this->anbieter(), (string) ($anfrage['model'] ?? $this->modell()), $url, $anfrage, $antwort, KiProtokoll::fehlerText($antwort), $start);
+        } catch (ConnectionException $e) {
+            KiProtokoll::aufzeichnen($this->anbieter(), (string) ($anfrage['model'] ?? $this->modell()), $url, $anfrage, null, $e, $start);
+            throw new AbErkennungFehler('Die KI ist nicht erreichbar: '.$e->getMessage(), true);
+        }
+
+        if ($antwort->status() === 429 || $antwort->status() >= 500) {
+            throw new AbErkennungFehler('Die KI ist überlastet (HTTP '.$antwort->status().'). Es wird später erneut versucht.', true, $antwort->status());
+        }
+        if (! $antwort->successful()) {
+            $meldung = (string) data_get($antwort->json(), 'error.message', 'HTTP '.$antwort->status());
+            throw new AbErkennungFehler('Die KI hat die Anfrage abgelehnt: '.mb_substr($meldung, 0, 300));
+        }
+
+        $daten = $antwort->json();
+        if ((string) ($daten['stop_reason'] ?? '') === 'refusal') {
+            throw new AbErkennungFehler('Die KI hat die Erkennung abgelehnt. Bitte das Blatt manuell erfassen.');
+        }
+
+        return (array) $daten;
+    }
+
+    /** Modell des Gutachters (AB_KI_GUTACHTEN_MODELL, sonst das Nachfrage-Modell). */
+    public function gutachterModell(): string
+    {
+        return (string) (config('arbeitsblaetter.ki.gutachten_modell') ?: config('arbeitsblaetter.ki.nachfrage_modell') ?: $this->modell());
+    }
+
+    public function gutachterBereit(): bool
+    {
+        return $this->konfiguriert() && $this->gutachterModell() !== '';
+    }
+
+    public function gutachten(array $seiten, array $struktur, ?string $textHinweis = null): AbGutachten
+    {
+        $inhalt = [];
+        foreach ($seiten as $i => $seite) {
+            if ($seite['mime'] === 'application/pdf') {
+                $inhalt[] = ['type' => 'document', 'source' => ['type' => 'base64', 'media_type' => 'application/pdf', 'data' => base64_encode($seite['inhalt'])]];
+            } else {
+                $inhalt[] = ['type' => 'text', 'text' => 'Original, Seite '.($i + 1).':'];
+                $inhalt[] = ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $seite['mime'], 'data' => base64_encode($seite['inhalt'])]];
+            }
+        }
+        if ($textHinweis) {
+            $inhalt[] = ['type' => 'text', 'text' => ErkennerVorgaben::TEXT_HINWEIS.mb_substr($textHinweis, 0, 20000)];
+        }
+        $inhalt[] = ['type' => 'text', 'text' => "Bausteine der ersten Erkennung (zu prüfen):\n".json_encode(ErkennerVorgaben::zuRoh($struktur), JSON_UNESCAPED_UNICODE)];
+        $inhalt[] = ['type' => 'text', 'text' => 'Prüfe die Bausteine gegen das Original und antworte nur mit JSON nach dem Schema.'];
+
+        $modell = $this->gutachterModell();
+        $anfrage = [
+            'model' => $modell,
+            'max_tokens' => 32000,
+            'system' => ErkennerVorgaben::GUTACHTER_PROMPT.ErkennerVorgaben::PROMPT,
+            'messages' => [['role' => 'user', 'content' => $inhalt]],
+            // ohne festes Schema: Erkennungsschema + Befunde übersteigen die Grammatikgrenze der strukturierten
+            // Ausgabe („compiled grammar too large“) – das Format steht im Prompt, die Antwort wird normalisiert
+            'output_config' => ['effort' => (string) config('arbeitsblaetter.ki.gutachten_aufwand', 'medium')],
+            'fallbacks' => 'default',
+        ];
+        $daten = $this->senden($anfrage, max(300, (int) config('arbeitsblaetter.ki.timeout', 180)));
+        $kopie = clone $this;
+        $kopie->modellWahl = $modell;
+        $kosten = $kopie->kosten($daten['usage'] ?? []);
+
+        $roh = ErkennerVorgaben::jsonLesen(collect($daten['content'] ?? [])->where('type', 'text')->pluck('text')->implode(''));
+        if (! is_array($roh)) {
+            throw new AbErkennungFehler(($daten['stop_reason'] ?? '') === 'max_tokens' ? AbErkennungFehler::ZU_LANG : 'Die Antwort des Gutachters konnte nicht gelesen werden.');
+        }
+        [$korrigiert, $befunde, $verworfen] = ErkennerVorgaben::gutachtenAuswerten($roh, $struktur);
+
+        return new AbGutachten($korrigiert, $befunde, $kosten, (string) ($daten['model'] ?? $modell), $verworfen);
     }
 
     /** Kosten in Cent aus den Token (Eingabe inkl. Cache, Ausgabe). */

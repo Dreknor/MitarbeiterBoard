@@ -111,6 +111,7 @@ class AbBlattErkennen implements ShouldQueue
         }
 
         $erkennung = $this->vollstaendigkeitPruefen($blatt, $service, $erkenner, $erkennung);
+        $erkennung = $this->gutachtenEinholen($blatt, $service, $erkenner, $erkennung);
 
         if (AngepasstesBlatt::whereKey($blatt->id)->value('status') !== AngepasstesBlatt::ERKENNUNG) {
             return; // während der Erkennung abgebrochen – Ergebnis verwerfen
@@ -152,6 +153,43 @@ class AbBlattErkennen implements ShouldQueue
 
         return new AbErkennung($erkennung->struktur, $erkennung->seiten, $erkennung->kostenCent, $erkennung->anbieter, $erkennung->modell,
             array_merge($erkennung->hinweise, $material, $luecken, $luecken ? ['Bitte fehlende Teile ergänzen oder „Erkennen“ erneut starten.'] : []));
+    }
+
+    /**
+     * Unabhängiger KI-Gutachter (Einstellung „ab_ki_gutachten“, Standard an): prüft das Ergebnis gegen die
+     * Originalseiten, übernimmt seine Korrektur (wenn sie nichts Wesentliches verliert) und gibt die Befunde
+     * als Hinweise an die Lehrkraft. Scheitert er, bleibt die Erkennung unverändert – mit Hinweis.
+     */
+    private function gutachtenEinholen(AngepasstesBlatt $blatt, AngepasstesBlattService $service, AbErkenner $erkenner, AbErkennung $erkennung): AbErkennung
+    {
+        $gutachter = match (true) {
+            $erkenner instanceof \App\Services\Arbeitsblaetter\Ki\SeitenweiseErkenner => $erkenner->gutachter(),
+            $erkenner instanceof \App\Services\Arbeitsblaetter\Ki\AbGutachter && $erkenner->gutachterBereit() => $erkenner,
+            default => null,
+        };
+        if (! $gutachter || ! \App\Services\Arbeitsblaetter\Ki\AbGutachten::aktiv() || empty($erkennung->struktur['bausteine'])) {
+            return $erkennung;
+        }
+        if (AngepasstesBlatt::whereKey($blatt->id)->value('status') !== AngepasstesBlatt::ERKENNUNG) {
+            return $erkennung;
+        }
+
+        $service->erkennungHinweis($blatt, 'Erkannt – ein KI-Gutachter prüft das Ergebnis gegen das Original …');
+        try {
+            $g = $gutachter->gutachten($service->seitenFuerErkennung($blatt), $erkennung->struktur, $blatt->textebene);
+        } catch (AbErkennungFehler $e) {
+            return new AbErkennung($erkennung->struktur, $erkennung->seiten, $erkennung->kostenCent, $erkennung->anbieter, $erkennung->modell,
+                array_merge($erkennung->hinweise, ['Der KI-Gutachter konnte das Ergebnis nicht prüfen ('.$e->getMessage().') – bitte selbst gegen das Original prüfen.']));
+        }
+
+        return new AbErkennung(
+            $g->struktur ?? $erkennung->struktur,
+            $erkennung->seiten,
+            $erkennung->kostenCent + $g->kostenCent,
+            $erkennung->anbieter,
+            $erkennung->modell,
+            array_values(array_unique(array_merge($g->hinweise(), $erkennung->hinweise))),
+        );
     }
 
     /** Läuft der Auftrag ohne Queue-Worker (QUEUE_CONNECTION=sync bzw. dispatchSync)? */

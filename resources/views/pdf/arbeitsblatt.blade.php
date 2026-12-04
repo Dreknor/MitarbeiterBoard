@@ -38,11 +38,41 @@
     $rasterReihen = fn (array $b) => max(4, (int) ($b['reihen'] ?? 2));
     $zeichenBreite = fn (float $groesse) => $groesse * (0.56 + $l['buchstabenabstand']) * ($l['fett'] ? 1.07 : 1);
     // Tabellen: Schrift so weit verkleinern (höchstens auf 55 % – lieber kleiner als abgeschnitten), dass das längste Wort jeder Spalte passt
+    // (Zahl + Einheit zählt als ein Wort – sie werden nie getrennt; Gruppenköpfe „Tonnen H“ zählen nur mit „H“)
     $tabellenSchrift = function (array $b) use ($l, $zeichenBreite) {
         $spalten = [];
-        foreach ($b['zeilen'] ?? [] as $zeile) {
+        $zeilenS = $b['zeilen'] ?? [];
+        if (! empty($b['_gruppen']) && $zeilenS) {
+            // Stellenwerttafel: Ziffernfelder brauchen ~1,7 Schriftgrößen (eine geschriebene Ziffer), ein Oberbegriff
+            // („Kilogramm“) verteilt sich auf seine Spalten; übrige Spalten wie sonst nach ihrem längsten Wort.
+            // Benötigte Breite ist linear in der Schriftgröße → Größe direkt ausrechnen.
+            $zeichenEm = $zeichenBreite(1);
+            $polsterEm = 0.8;
+            $em = 0;
+            $sp = 0;
+            foreach ($b['_gruppen'] as [$n, $ober]) {
+                if ($n >= 2) {
+                    $em += max($n * 1.55, mb_strlen((string) $ober) * $zeichenEm + 0.6);
+                } else {
+                    $laengste = 1;
+                    foreach ($zeilenS as $zi => $zeile) {
+                        $zelle = $zi === 0 ? (string) $b['_unterkopf'][$sp] : (string) ($zeile[$sp] ?? '');
+                        foreach (preg_split('/ +/u', \App\Services\Arbeitsblaetter\AbSatzService::einheitenBinden(trim($zelle))) ?: [''] as $wort) {
+                            $laengste = max($laengste, mb_strlen($wort));
+                        }
+                    }
+                    $em += $laengste * $zeichenEm + $polsterEm;
+                }
+                $sp += $n;
+            }
+            $linien = count($zeilenS[0]) * 2 * max(1, $l['linienstaerke']);
+
+            // 8 % Reserve: Zellränder, kräftige Gruppenlinien und Rundung – die Tafel darf nie über den Rand laufen
+            return round(min($l['groesse'], max($l['groesse'] * 0.55, ($l['nutzbreite_pt'] * 0.95 - $linien) / max(1, $em))), 1);
+        }
+        foreach ($zeilenS as $zeile) {
             foreach (array_values($zeile) as $i => $zelle) {
-                $woerter = preg_split('/\s+/u', (string) $zelle) ?: [''];
+                $woerter = preg_split('/ +/u', \App\Services\Arbeitsblaetter\AbSatzService::einheitenBinden(trim((string) $zelle))) ?: [''];
                 $spalten[$i] = max($spalten[$i] ?? 1, ...array_map('mb_strlen', $woerter));
             }
         }
@@ -152,7 +182,9 @@
     $wortlisteSatz = function (array $liste) use ($l, $listenSpalten, $tabellenSchrift) {
         for ($sp = $listenSpalten; $sp >= 1; $sp--) {
             $proSpalte = (int) ceil(count($liste) / $sp);
-            $schrift = $tabellenSchrift(['zeilen' => array_map(null, ...array_pad(array_chunk($liste, $proSpalte), max(2, $sp), []))]);
+            // ein Kärtchen („3 kg 512 g“) wird nie umbrochen – gemessen als ein Wort
+            $ganz = array_map(fn ($w) => str_replace(' ', "\u{00A0}", $w), $liste);
+            $schrift = $tabellenSchrift(['zeilen' => array_map(null, ...array_pad(array_chunk($ganz, $proSpalte), max(2, $sp), []))]);
             if ($schrift >= $l['groesse'] * 0.85) {
                 break;
             }
@@ -160,11 +192,145 @@
         $sp = max(1, $sp);
         return [$sp, (int) ceil(count($liste) / $sp), $sp > 1 ? $schrift : $l['groesse']];
     };
-    $hoehe = function (array $bausteine) use (&$hoehe, $l, $bildBreite, $aspekt, $lineatur, $zeichenBreite, $bildgruppeHoehe, $wortliste, $wortlisteSatz, $rasterReihen) {
+    // Tabellen vor dem Satz umbauen (einmal, für Satz und Höhenschätzung gleich):
+    // - zweizeiliger Kopf („Tonnen, Tonnen, Tonnen“ / „H, Z, E“) → ein Kopf „Tonnen H“ …
+    // - Gruppenköpfe „Tonnen H | Tonnen Z | Tonnen E“ → zwei Kopfzeilen mit überspannendem Oberbegriff (schmale Spalten)
+    // - breite, flache Tabellen (≥ 5 Spalten, ≤ 4 Zeilen), die nur mit kleiner Schrift passen, werden gedreht:
+    //   aus Spalten werden Zeilen; eine Kopfspalte („kg | t kg | t“) wird zur Kopfzeile
+    $tabelleVorbereiten = function (array $b) use ($l, &$tabellenSchrift) {
+        if ($b['typ'] !== 'tabelle' || ! empty($b['_vorbereitet'])) {
+            return $b;
+        }
+        $b['_vorbereitet'] = true;
+        $zeilen = array_values(array_map('array_values', $b['zeilen'] ?? []));
+        if (! $zeilen) {
+            return $b;
+        }
+        $kopf = ! empty($b['kopfzeile']) && count($zeilen) > 1;
+        $kurz = fn ($z) => mb_strlen(trim((string) $z)) <= 3;
+        if ($kopf && count($zeilen) > 2) {
+            $k0 = $zeilen[0];
+            $doppelt = false;
+            for ($s = 1; $s < count($k0); $s++) {
+                $doppelt = $doppelt || (trim($k0[$s]) !== '' && trim($k0[$s]) === trim($k0[$s - 1]));
+            }
+            $zweite = $zeilen[1];
+            $zweiteKopf = collect($zweite)->filter(fn ($z) => trim($z) !== '')->count() >= 2
+                && collect($zweite)->every(fn ($z) => trim($z) === '' || (mb_strlen(trim($z)) <= 3 && ! preg_match('/\d/u', $z)));
+            if ($doppelt && $zweiteKopf) {
+                $zeilen[0] = array_map(fn ($a, $u) => trim(trim((string) $a).' '.trim((string) $u)), $k0, $zweite);
+                array_splice($zeilen, 1, 1);
+            }
+        }
+        if ($kopf) {
+            // Gruppen gleicher Köpfe mit kurzem Zusatz: [[start, anzahl, oberbegriff]]
+            $gruppen = [];
+            $unter = [];
+            foreach ($zeilen[0] as $s => $k) {
+                $k = trim((string) $k);
+                $teil = preg_match('/^(.+?)\s+(\S{1,3})$/u', $k, $m) ? [$m[1], $m[2]] : [$k, ''];
+                $unter[$s] = $teil[1];
+                $letzte = $gruppen ? count($gruppen) - 1 : null;
+                if ($teil[1] !== '' && $letzte !== null && $gruppen[$letzte][2] === $teil[0] && $gruppen[$letzte][3]) {
+                    $gruppen[$letzte][1]++;
+                } else {
+                    $gruppen[] = [$s, 1, $teil[0], $teil[1] !== ''];
+                }
+            }
+            if (collect($gruppen)->contains(fn ($g) => $g[1] >= 2)) {
+                $b['_gruppen'] = array_map(fn ($g) => $g[1] >= 2 ? [$g[1], $g[2]] : [1, null], $gruppen);
+                // Einzelspalten behalten ihren vollen Kopf (über beide Kopfzeilen)
+                $b['_unterkopf'] = [];
+                foreach ($gruppen as $g) {
+                    for ($i = 0; $i < $g[1]; $i++) {
+                        $b['_unterkopf'][] = $g[1] >= 2 ? $unter[$g[0] + $i] : trim((string) $zeilen[0][$g[0]]);
+                    }
+                }
+            }
+        }
+        $b['zeilen'] = $zeilen;
+        $spalten = max(array_map('count', $zeilen));
+        $gitter = collect($zeilen)->flatten()->every(fn ($z) => mb_strlen(trim((string) $z)) <= 2);
+        // ab 6 Spalten immer (im Großdruck sind viele schmale Spalten schwer zu verfolgen), ab 5, wenn die Schrift schrumpfen müsste
+        if (empty($b['_gruppen']) && ! $gitter && count($zeilen) <= 4 && ($spalten >= 6 || ($spalten >= 5 && $tabellenSchrift($b) < $l['groesse'] * 0.85))) {
+            $gedreht = [];
+            for ($s = 0; $s < $spalten; $s++) {
+                $gedreht[] = array_map(fn ($z) => (string) ($z[$s] ?? ''), $zeilen);
+            }
+            // Kopfspalte: erste Spalte überall kurz beschriftet, ohne Zahl („kg“, „t kg“, „immer 1 kg“ zählt nicht)
+            // (Beschriftung, keine Größe wie „115 g“; leere Zellen erlaubt – „immer 1 kg“ über einer leeren Zelle)
+            $groesse = fn ($z) => (bool) preg_match('/^[\d.,\/½¼¾ ]+\s*('.\App\Services\Arbeitsblaetter\AbSatzService::EINHEITEN.')?$/u', trim((string) $z));
+            $spalte0 = collect($zeilen)->map(fn ($z) => trim((string) ($z[0] ?? '')));
+            $kopfSpalte = ! $kopf && count($zeilen) >= 2 && $spalte0->filter()->isNotEmpty()
+                && $spalte0->every(fn ($z) => $z === '' || (mb_strlen($z) <= 14 && ! $groesse($z)));
+            $neu = ['zeilen' => $gedreht, 'kopfzeile' => $kopf || $kopfSpalte, '_gedreht' => true];
+            if ($tabellenSchrift($neu) >= $tabellenSchrift($b)) {
+                $b = array_merge($b, $neu);
+            }
+        }
+
+        return $b;
+    };
+    // Zu breite Stellenwerttafel (Schrift müsste unter 85 % schrumpfen) mit Spalten hinter den Stellen („umwandeln in“):
+    // in zwei Tabellen teilen – Start + Stellentafel, dann Start + Antwortspalten. So bleibt die Profilschrift.
+    $tabelleTeilen = function (array $b) use ($l, &$tabellenSchrift) {
+        if ($b['typ'] !== 'tabelle' || empty($b['_gruppen']) || $tabellenSchrift($b) >= $l['groesse'] * 0.85) {
+            return [$b];
+        }
+        $gruppen = $b['_gruppen'];
+        $letzteGruppe = null;
+        foreach ($gruppen as $i => [$n]) {
+            if ($n >= 2) {
+                $letzteGruppe = $i;
+            }
+        }
+        $ersteGruppe = collect($gruppen)->search(fn ($g) => $g[0] >= 2);
+        if ($letzteGruppe === null || $letzteGruppe === count($gruppen) - 1 || $ersteGruppe === 0) {
+            return [$b];
+        }
+        $vorne = array_sum(array_map(fn ($g) => $g[0], array_slice($gruppen, 0, $ersteGruppe)));
+        $bisStellen = array_sum(array_map(fn ($g) => $g[0], array_slice($gruppen, 0, $letzteGruppe + 1)));
+        $spalten = array_merge(range(0, $vorne - 1), range($bisStellen, count($b['_unterkopf']) - 1));
+        $tafel = array_merge($b, [
+            'zeilen' => array_map(fn ($z) => array_slice($z, 0, $bisStellen), $b['zeilen']),
+            '_gruppen' => array_slice($gruppen, 0, $letzteGruppe + 1),
+            '_unterkopf' => array_slice($b['_unterkopf'], 0, $bisStellen),
+        ]);
+        $antwort = [
+            'id' => $b['id'].'-antwort', 'typ' => 'tabelle', 'kopfzeile' => true, '_vorbereitet' => true,
+            'zeilen' => array_map(fn ($z, $zi) => array_map(fn ($s) => $zi === 0 ? (string) $b['_unterkopf'][$s] : (string) ($z[$s] ?? ''), $spalten), $b['zeilen'], array_keys($b['zeilen'])),
+        ];
+
+        return [$tafel, $antwort];
+    };
+    // Aufgabenreihe: so viele Spalten, wie bei voller Schrift nebeneinander passen (höchstens wie im Original, max. 4)
+    // Lücke in einem Päckchen: so breit wie die Antwort, mind. 2,5 Schriftgrößen (nicht die Mindestbreite für Sätze)
+    // (mind. 3,2 Schriftgrößen ≈ drei handgeschriebene Ziffern mit Luft – „542 + 40 = 582“ in Hilfszeilen)
+    $l['reihe_luecke'] = fn (int $laenge) => round(min($l['nutzbreite_pt'] * 0.5, max($l['groesse'] * 3.2, $laenge * $l['groesse'] * 0.62)), 1);
+    $reiheSatz = function (array $b, bool $eingerueckt = false) use ($l, $zeichenBreite) {
+        $lueckeBreite = $l['reihe_luecke'];
+        $breite = $l['nutzbreite_pt'] - ($eingerueckt ? round($l['groesse'] * 1.6) : 0);
+        $abstand = $l['groesse'] * 1.0;
+        $max = 0;
+        foreach ($b['eintraege'] ?? [] as $e) {
+            $w = 0;
+            foreach ($e as $seg) {
+                $w += ($seg['typ'] ?? '') === 'luecke'
+                    ? ((int) $seg['laenge'] <= 1 ? $l['groesse'] * 1.8 : $lueckeBreite((int) $seg['laenge']) + $l['groesse'] * 0.4)
+                    : mb_strlen((string) ($seg['text'] ?? '')) * $zeichenBreite($l['groesse']);
+            }
+            $max = max($max, $w);
+        }
+        $spalten = (int) floor(($breite + $abstand) / max(1, $max + $abstand));
+
+        return max(1, min(4, max(1, (int) ($b['spalten'] ?? 1)), $spalten));
+    };
+    $hoehe = function (array $bausteine) use (&$hoehe, $l, $bildBreite, $aspekt, $lineatur, $zeichenBreite, $bildgruppeHoehe, $wortliste, $wortlisteSatz, $rasterReihen, $tabelleVorbereiten, $reiheSatz) {
         $zeichenJeZeile = max(10, $l['nutzbreite_pt'] * 0.92 / $zeichenBreite($l['groesse']));
         $zeilen = fn (string $text) => max(1, (int) ceil(mb_strlen($text) / $zeichenJeZeile) + substr_count($text, "\n"));
         $summe = 0;
         foreach ($bausteine as $b) {
+            $b = $tabelleVorbereiten($b);
             $text = \App\Support\AbStruktur::segmentText($b['inhalt'] ?? []);
             $box = $b['quelle']['box'] ?? null;
             $summe += $l['groesse'] * 0.75 + match ($b['typ']) {
@@ -172,14 +338,17 @@
                 'anweisung' => $l['zeilenhoehe_pt'] * $zeilen($b['text'] ?? ''),
                 'text', 'aufgabe' => $l['zeilenhoehe_pt'] * $zeilen($text) + $hoehe($b['kinder'] ?? []),
                 'kasten' => $wortliste($b)
-                    ? $l['zeilenhoehe_pt'] * ($wortlisteSatz($wortliste($b))[1] + 1) + $l['groesse']
+                    ? ($l['zeilenhoehe_pt'] + $l['groesse'] * 1.1) * ($wortlisteSatz($wortliste($b))[1] + 1) + $l['groesse']
                     : $l['zeilenhoehe_pt'] * ($zeilen($text) + 1) + $l['groesse'],
-                'ankreuzen' => count($b['optionen'] ?? []) * ($l['ankreuz_pt'] + $l['groesse']) + (($b['frage'] ?? '') !== '' ? $l['zeilenhoehe_pt'] : 0),
+                'ankreuzen' => count($b['optionen'] ?? []) >= 2 && count($b['optionen']) <= 4 && collect($b['optionen'])->every(fn ($o) => mb_strlen($o) <= 12) && mb_strlen((string) ($b['frage'] ?? '')) <= 30
+                    ? max($l['ankreuz_pt'], $l['zeilenhoehe_pt']) + $l['groesse'] * 0.7
+                    : count($b['optionen'] ?? []) * ($l['ankreuz_pt'] + $l['groesse']) + (($b['frage'] ?? '') !== '' ? $l['zeilenhoehe_pt'] : 0),
                 'tabelle' => array_sum(array_map(function ($zeile) use ($l, $zeichenBreite) {
                     $breite = $l['nutzbreite_pt'] / max(1, count($zeile));
                     $zeilenJeZelle = max(array_map(fn ($z) => max(1, (int) ceil(mb_strlen((string) $z) * $zeichenBreite($l['groesse']) / max(20, $breite - $l['groesse']))), $zeile ?: ['']));
                     return max($l['zeilenhoehe_pt'] * 1.2, $zeilenJeZelle * $l['zeilenhoehe_pt']) + $l['groesse'] * 0.6;
                 }, $b['zeilen'] ?? [])),
+                'reihe' => (int) ceil(count($b['eintraege'] ?? []) / $reiheSatz($b)) * ($l['zeilenhoehe_pt'] + $l['groesse'] * 0.5),
                 'rechenfeld' => $rasterReihen($b) * $l['raster_pt'] + ($text !== '' ? $l['zeilenhoehe_pt'] : 0),
                 'schreiblinien' => (int) ($b['anzahl'] ?? 3) * ($lineatur($b) === 'grundschule' ? $l['gs_band_pt'] * 5.5 : $l['linienabstand_pt']),
                 'zeichenflaeche' => (int) ($b['hoehe'] ?? 6) * $l['linienabstand_pt'],
@@ -209,7 +378,7 @@
         @font-face { font-family: '{{ $familie }}'; font-style: normal; font-weight: bold; src: url('{{ $dateien[1] }}') format('truetype'); }
         @endforeach
 
-        @page { size: {{ $l['format'] }} portrait; margin: {{ $mm($l['rand']) }}; }
+        @page { size: {{ $l['format'] }} portrait; margin: {{ $mm($l['rand']) }} {{ $mm($l['rand']) }} {{ $mm($l['rand']) }} {{ $mm($l['rand_links']) }}; }
 
         /* Kein margin auf html: DomPDF nimmt ihn sonst statt des @page-Rands */
         body { margin: 0; padding: 0; }
@@ -227,12 +396,12 @@
         body { background: transparent; padding: 16px 0; }
         .ab-seite {
             width: {{ $l['seite_breite_mm'] }}mm; min-height: {{ $l['seite_hoehe_mm'] }}mm; box-sizing: border-box;
-            margin: 0 auto; padding: {{ $mm($l['rand']) }}; background: {{ $l['farbe_hintergrund'] }};
+            margin: 0 auto; padding: {{ $mm($l['rand']) }} {{ $mm($l['rand']) }} {{ $mm($l['rand']) }} {{ $mm($l['rand_links']) }}; background: {{ $l['farbe_hintergrund'] }};
             box-shadow: 0 2px 10px rgba(15, 23, 42, .25);
         }
         @endif
         /* Seitenhintergrund im PDF: fester Rahmen wiederholt sich auf jeder Seite */
-        .ab-hintergrund { position: fixed; top: -{{ $l['rand'] }}mm; left: -{{ $l['rand'] }}mm; right: -{{ $l['rand'] }}mm; bottom: -{{ $l['rand'] }}mm; background: {{ $l['farbe_hintergrund'] }}; z-index: -1; }
+        .ab-hintergrund { position: fixed; top: -{{ $l['rand'] }}mm; left: -{{ $l['rand_links'] }}mm; right: -{{ $l['rand'] }}mm; bottom: -{{ $l['rand'] }}mm; background: {{ $l['farbe_hintergrund'] }}; z-index: -1; }
 
         h1 { font-size: {{ $l['ueberschrift_pt'] }}pt; font-weight: bold; margin: 0 0 {{ round($l['groesse'] * 0.6) }}pt; line-height: 1.25; }
         .ab-baustein { margin: 0 0 {{ round($l['groesse'] * 0.75) }}pt; }
@@ -277,9 +446,11 @@
         .ab-gs .ab-gs-u { border-bottom: {{ max(1, round($l['linienstaerke'] * 0.8, 2)) }}pt solid {{ $l['farbe_linie'] }}; }
         .ab-zeichenflaeche { border: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_linie'] }}; }
         table.ab-option { width: 100%; border-collapse: separate; border-spacing: 0; margin: {{ round($l['groesse'] * 0.35) }}pt 0; page-break-inside: avoid; }
-        td.ab-kaestchen-zelle { width: {{ $l['ankreuz_pt'] + 2 * max(1, $l['linienstaerke']) }}pt; padding: 0; vertical-align: middle; }
-        img.ab-kaestchen { width: {{ $l['ankreuz_pt'] }}pt; height: {{ $l['ankreuz_pt'] }}pt; display: block; }
+        td.ab-kaestchen-zelle { width: {{ max($l['ankreuz_pt'], round($l['groesse'] * 1.1)) + 2 * max(1, $l['linienstaerke']) }}pt; padding: 0; vertical-align: middle; }
+        img.ab-kaestchen { width: {{ max($l['ankreuz_pt'], round($l['groesse'] * 1.1)) }}pt; height: {{ max($l['ankreuz_pt'], round($l['groesse'] * 1.1)) }}pt; display: block; }
         td.ab-option-text { width: 100%; padding-left: 8pt; vertical-align: middle; }
+        td.ab-option-frage { padding-right: {{ round($l['groesse'] * 1.2) }}pt; vertical-align: middle; white-space: nowrap; }
+        td.ab-option-kurz { padding: 0 {{ round($l['groesse'] * 1.4) }}pt 0 {{ round($l['groesse'] * 0.4) }}pt; vertical-align: middle; white-space: nowrap; }
         .ab-kasten { border: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_linie'] }}; padding: {{ round($l['groesse'] * 0.5) }}pt {{ round($l['groesse'] * 0.7) }}pt; }
         table.ab-wortliste { border-collapse: collapse; width: 100%; }
         table.ab-wortliste td { vertical-align: top; padding: 0 {{ round($l['groesse'] * 0.6) }}pt 0 0; }
@@ -297,10 +468,10 @@
         /* Abstand zum (weißen) Bild, damit Bild und Antwortfeld nicht ineinanderfließen */
         .ab-bild-linie { margin-top: {{ round($l['groesse'] * 0.35, 1) }}pt; }
         /* Abstand nach oben: sonst deckt der weiße Balken einer umbrochenen Lücke die Nenner der Brüche darüber ab */
-        .ab-luecke { background: #fff; border-bottom-color: #000; margin-top: {{ round($l['groesse'] * 0.45, 1) }}pt; }
+        .ab-luecke { background: #fff; border-bottom-color: #000; margin-top: {{ round($l['groesse'] * 0.45, 1) }}pt; height: {{ round($l['groesse'] * 1.5, 1) }}pt; vertical-align: middle; }
         .ab-zeichenflaeche { background: #fff; }
         table.ab-raster td { background: #fff; border-color: #000; }
-        table.ab-tabelle td.ab-antwort { background: #fff; border-color: #000; }
+        table.ab-tabelle td.ab-antwort { background: #fff; border-color: #000; color: #000; }
         /* Kästchen mindestens 1,2 × Schriftgröße – gut zu treffen und als Kästchen zu erkennen */
         img.ab-kaestchen { width: {{ max($l['ankreuz_pt'], round($l['groesse'] * 1.2)) }}pt; height: {{ max($l['ankreuz_pt'], round($l['groesse'] * 1.2)) }}pt; }
         td.ab-kaestchen-zelle { width: {{ max($l['ankreuz_pt'], round($l['groesse'] * 1.2)) + 4 }}pt; }
@@ -313,6 +484,38 @@
             height: {{ round($l['zeilenhoehe_pt'] * 1.2) }}pt; text-align: left; vertical-align: middle;
         }
         table.ab-tabelle th { font-weight: bold; }
+        /* zweizeiliger Kopf: Oberbegriff über seinen Spalten, darunter H | Z | E */
+        table.ab-tabelle th.ab-gruppe { text-align: center; }
+        table.ab-tabelle th.ab-unterkopf { text-align: center; padding-left: 1pt; padding-right: 1pt; }
+        /* Ziffernfelder (Stellenwerttafel): mittig */
+        /* … und breit genug, um eine Ziffer hineinzuschreiben */
+        table.ab-tabelle td.ab-ziffer { text-align: center; padding-left: 1pt; padding-right: 1pt; {!! $l['schrift'] === 'atkinson' ? "font-family: '".\App\Services\Arbeitsblaetter\AbSatzService::familie('liberation')."', 'DejaVu Sans', sans-serif;" : '' !!} }
+        /* Grenze zwischen den Stellenwert-Gruppen (Tonnen | Kilogramm | Gramm, kg | g = Kommastelle) kräftig */
+        table.ab-tabelle .ab-gruppenstart { border-left-width: {{ max(2.5, round($l['linienstaerke'] * 3, 1)) }}pt; }
+        /* nur eine Einheit in der Zelle: Antwortfeld, die Einheit rechts („____ kg“) */
+        table.ab-tabelle td.ab-einheit { text-align: right; }
+        /* Kärtchen zum Anmalen/Zuordnen: jedes einzeln umrandet, hell (auch im invertierten Profil) */
+        table.ab-karten { border-collapse: separate; border-spacing: {{ round($l['groesse'] * 0.4) }}pt; width: 100%; page-break-inside: avoid; }
+        table.ab-karten tr { page-break-inside: avoid; }
+        table.ab-karten td { border: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['invertiert'] ? '#000' : $l['farbe_linie'] }}; padding: {{ round($l['groesse'] * 0.35) }}pt {{ round($l['groesse'] * 0.4) }}pt; {{ $l['invertiert'] ? 'background: #fff; color: #000;' : '' }} }
+        table.ab-karten td.ab-karte-leer { border: 0; background: transparent; }
+        .ab-karten-rahmen { page-break-inside: avoid; }
+        @if($l['invertiert'])
+        /* auf weißen Feldern (Kärtchen, Antwortzellen) dunkle Bruch- und Periodenstriche */
+        table.ab-karten .ab-bruch-z, td.ab-antwort .ab-bruch-z { border-bottom-color: #000; }
+        table.ab-karten .ab-periode, td.ab-antwort .ab-periode { border-top-color: #000; }
+        @endif
+        /* neues Teilblatt (zweite Überschrift mit wieder Aufgabe 1) beginnt auf einer neuen Seite */
+        .ab-neues-blatt { page-break-before: always; }
+        /* Aufgabenreihe: Päckchen ohne Rahmen, eine Zeile teilt DomPDF nie */
+        table.ab-reihe { border-collapse: collapse; width: 100%; }
+        table.ab-reihe tr { page-break-inside: avoid; }
+        table.ab-reihe td { padding: {{ round($l['groesse'] * 0.25) }}pt {{ round($l['groesse'] * 1.0) }}pt {{ round($l['groesse'] * 0.25) }}pt 0; vertical-align: bottom; }
+        table.ab-raster td.ab-ergebnisstrich { border-bottom-width: {{ max(2, round($l['linienstaerke'] * 2.5, 1)) }}pt; }
+        table.ab-raster td { text-align: center; vertical-align: middle; font-size: {{ round($l['raster_pt'] * 0.7, 1) }}pt; line-height: 1; {{ $l['invertiert'] ? 'color: #000;' : '' }} }
+        .ab-reihe-liste p.ab-reihe-eintrag { margin: 0 0 {{ round($l['groesse'] * 0.5) }}pt; page-break-inside: avoid; }
+        /* Lücke für ein Zeichen (<, >, =, eine Ziffer): Kästchen statt Linie */
+        .ab-feld { display: inline-block; vertical-align: bottom; width: {{ round($l['groesse'] * 1.3, 1) }}pt; height: {{ round($l['groesse'] * 1.3, 1) }}pt; border: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_linie'] }}; margin: 0 {{ round($l['groesse'] * 0.25, 1) }}pt; {{ $l['invertiert'] ? 'background: #fff; border-color: #000;' : '' }} }
         table.ab-gitter td, table.ab-gitter th { width: {{ round($l['groesse'] * 1.7) }}pt; height: {{ round($l['groesse'] * 1.7) }}pt; padding: 0; text-align: center; vertical-align: middle; line-height: 1; }
         table.ab-tabelle thead { display: table-header-group; }
         table.ab-tabelle.ab-kopf-einmal thead { display: table-row-group; }
@@ -322,7 +525,7 @@
         table.ab-tabelle thead tr { page-break-after: avoid; }
         .ab-stapel { border: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_linie'] }}; padding: {{ round($l['groesse'] * 0.3) }}pt {{ round($l['groesse'] * 0.5) }}pt; margin-bottom: {{ round($l['groesse'] * 0.4) }}pt; }
         /* Mathe: echter Bruch, Periodenstrich, Hochzahl */
-        .ab-bruch { display: inline-block; vertical-align: text-bottom; text-align: center; font-size: 85%; line-height: 1.1; margin: 0 {{ round($l['groesse'] * 0.08, 1) }}pt; }
+        .ab-bruch { display: inline-block; vertical-align: text-bottom; text-align: center; font-size: 100%; line-height: 1.1; margin: 0 {{ round($l['groesse'] * 0.08, 1) }}pt; }
         .ab-bruch-z { display: block; border-bottom: {{ max(1, $l['linienstaerke']) }}pt solid {{ $l['farbe_text'] }}; padding: 0 {{ round($l['groesse'] * 0.1, 1) }}pt; }
         .ab-bruch-n { display: block; padding: 0 {{ round($l['groesse'] * 0.1, 1) }}pt; }
         /* Strich direkt über genau den Ziffern der Periode (overline säße am oberen Rand der Zeilenhöhe) */
@@ -400,17 +603,18 @@
             }
             return $ergebnis;
         };
-        $liste = $bilderBeschriften($gruppieren(array_map(function ($b) use ($gruppieren, $bilderBeschriften) {
+        $vorbereiten = fn (array $liste) => $liste ? array_merge(...array_map(fn ($b) => $tabelleTeilen($tabelleVorbereiten($b)), array_values($liste))) : [];
+        $liste = $bilderBeschriften($gruppieren($vorbereiten(array_map(function ($b) use ($gruppieren, $bilderBeschriften, $vorbereiten) {
             if (! empty($b['kinder'])) {
-                $b['kinder'] = $bilderBeschriften($gruppieren($b['kinder']));
+                $b['kinder'] = $bilderBeschriften($gruppieren($vorbereiten($b['kinder'])));
             }
             return $b;
-        }, $struktur['bausteine'])));
+        }, $struktur['bausteine']))));
         // Überschriften/Anweisungen (auch mehrere hintereinander) nie allein am Seitenende: sie bleiben beim
         // nächsten Baustein – auch bei einer Aufgabe, solange sie keine Tabellen/Kästen enthält (verschachteltes
         // „nicht teilen“ verliert in DomPDF Rahmen)
         // kurze Tabellen (bis knapp halbe Seite) auch: ein Tabellenkopf am Seitenende ohne Zeilen hilft niemandem
-        $bindbar = fn (array $b) => in_array($b['typ'], ['bild', 'rechenfeld', 'schreiblinien', 'zeichenflaeche', 'ankreuzen', 'kasten', 'text', 'tabelle'], true)
+        $bindbar = fn (array $b) => in_array($b['typ'], ['bild', 'rechenfeld', 'schreiblinien', 'zeichenflaeche', 'ankreuzen', 'kasten', 'text', 'tabelle', 'reihe'], true)
             || ($b['typ'] === 'aufgabe' && ! collect($b['kinder'] ?? [])->contains(fn ($k) => in_array($k['typ'], ['tabelle', 'kasten', 'bildgruppe'], true)));
         for ($i = 0; $i < count($liste); $i++) {
             $b = $liste[$i];
@@ -418,6 +622,10 @@
                 $lauf = [$b];
                 $j = $i + 1;
                 while (isset($liste[$j]) && in_array($liste[$j]['typ'], ['ueberschrift', 'anweisung'], true)) {
+                    $lauf[] = $liste[$j++];
+                }
+                // Namens-/Datumszeile gehört zur Überschrift und bindet selbst weiter an den folgenden Block
+                if (isset($liste[$j]) && $liste[$j]['typ'] === 'text' && preg_match('/^\s*(name|datum)\b/iu', \App\Support\AbStruktur::segmentText($liste[$j]['inhalt'] ?? []))) {
                     $lauf[] = $liste[$j++];
                 }
                 if (isset($liste[$j]) && $bindbar($liste[$j]) && $zusammen(array_merge($lauf, [$liste[$j]]))) {
@@ -430,10 +638,18 @@
             $naechster = $liste[$i + 1] ?? null;
             $frage = $b['typ'] === 'text' || ($b['typ'] === 'aufgabe' && empty($b['kinder']));
             if ($frage && $naechster
-                && in_array($naechster['typ'], ['bild', 'rechenfeld', 'schreiblinien', 'zeichenflaeche', 'ankreuzen', 'kasten'], true)
+                && in_array($naechster['typ'], ['bild', 'rechenfeld', 'schreiblinien', 'zeichenflaeche', 'ankreuzen', 'kasten', 'tabelle'], true)
                 && $zusammen([$b, $naechster])) {
-                $einheiten[] = [$b, $naechster];
+                $einheit = [$b, $naechster];
                 $i++;
+                // Beispiel: Ausgangswert – Tafel – Ergebnis/Merksatz bleiben zusammen
+                $danach = $liste[$i + 1] ?? null;
+                if ($naechster['typ'] === 'tabelle' && $danach && $danach['typ'] === 'text' && mb_strlen(\App\Support\AbStruktur::segmentText($danach['inhalt'] ?? [])) <= 200
+                    && $zusammen(array_merge($einheit, [$danach]))) {
+                    $einheit[] = $danach;
+                    $i++;
+                }
+                $einheiten[] = $einheit;
             } elseif ($frage && ($naechster['typ'] ?? '') === 'schreiblinien' && (int) ($naechster['anzahl'] ?? 3) > 2
                 && $zusammen([$b, array_merge($naechster, ['anzahl' => 2])])) {
                 // viele Linien: die Frage bleibt wenigstens mit den ersten zwei zusammen, der Rest darf umbrechen
@@ -454,7 +670,31 @@
         // erste Seite fast leer zu lassen (nur Titel und Name)
         $ersteSeiteY = $titel !== '' && ! $titelDoppelt ? $l['ueberschrift_pt'] * 1.3 * 2 : 0;
     @endphp
+    @php
+        // Mehrere Blätter in einer Erfassung: eine weitere Überschrift, nach der wieder Aufgabe 1 kommt, obwohl es
+        // schon eine Aufgabe 1 gab → neues Teilblatt auf neuer Seite
+        $schonEins = false;
+        $neuesBlatt = [];
+        foreach ($einheiten as $ei => $einheit) {
+            $erste = $einheit[0];
+            $mitName = collect($einheit)->contains(fn ($e) => $e['typ'] === 'text' && preg_match('/^\s*name\b/iu', \App\Support\AbStruktur::segmentText($e['inhalt'] ?? [])));
+            if ($erste['typ'] === 'ueberschrift' && $ei > 0 && $mitName) {
+                // eigenes Namensfeld = eigenes Teilblatt
+                $neuesBlatt[$ei] = true;
+            } elseif ($erste['typ'] === 'ueberschrift' && $ei > 0 && $schonEins) {
+                for ($k = $ei; $k < count($einheiten); $k++) {
+                    $a = collect($einheiten[$k])->firstWhere('typ', 'aufgabe');
+                    if ($a) {
+                        $neuesBlatt[$ei] = ($a['nummer'] ?? '') === '1';
+                        break;
+                    }
+                }
+            }
+            $schonEins = $schonEins || collect($einheit)->contains(fn ($e) => $e['typ'] === 'aufgabe' && ($e['nummer'] ?? '') === '1');
+        }
+    @endphp
     @forelse($einheiten as $einheit)
+        @if(! empty($neuesBlatt[$loop->index]))<div class="ab-neues-blatt"></div>@endif
         @php
             $hEinheit = $hoehe($einheit);
             $loesen = $ersteSeiteY !== null && $ersteSeiteY < $l['nutzhoehe_pt'] * 0.5 && $ersteSeiteY + $hEinheit > $l['nutzhoehe_pt'] * 0.95;

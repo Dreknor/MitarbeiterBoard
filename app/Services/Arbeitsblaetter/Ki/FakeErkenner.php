@@ -8,8 +8,15 @@ use App\Support\AbStruktur;
  * Testtreiber: liefert eine feste Struktur (oder `$struktur`), merkt sich die Aufrufe
  * und kann einen Fehler werfen. Wird in Tests als Singleton gebunden.
  */
-class FakeErkenner implements AbErkenner
+class FakeErkenner implements AbErkenner, AbGutachter
 {
+    /** Antwort des Gutachters im KI-Format (befunde, geaendert, bausteine) – null = keine Befunde. */
+    public ?array $gutachten = null;
+
+    public ?AbErkennungFehler $gutachtenFehler = null;
+
+    public array $gutachtenAufrufe = [];
+
     public ?array $struktur = null;
 
     public ?AbErkennungFehler $fehler = null;
@@ -52,5 +59,21 @@ class FakeErkenner implements AbErkenner
         ];
 
         return new AbErkennung(AbStruktur::normalisieren($struktur), max(1, count($seiten)), $this->kostenCent, 'fake', 'fake-1');
+    }
+
+    public function gutachterBereit(): bool
+    {
+        return true;
+    }
+
+    public function gutachten(array $seiten, array $struktur, ?string $textHinweis = null): AbGutachten
+    {
+        $this->gutachtenAufrufe[] = ['seiten' => $seiten, 'struktur' => $struktur];
+        if ($this->gutachtenFehler) {
+            throw $this->gutachtenFehler;
+        }
+        [$korrigiert, $befunde, $verworfen] = ErkennerVorgaben::gutachtenAuswerten($this->gutachten ?? ['befunde' => [], 'geaendert' => false], $struktur);
+
+        return new AbGutachten($korrigiert, $befunde, 1.5, 'fake-gutachter', $verworfen);
     }
 }

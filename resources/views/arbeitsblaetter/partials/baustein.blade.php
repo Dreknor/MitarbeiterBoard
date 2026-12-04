@@ -82,6 +82,18 @@
     </div>
 </template>
 
+{{-- Aufgabenreihe (Päckchen) --}}
+<template x-if="{{ $v }}.typ === 'reihe'">
+    <div class="grid gap-2">
+        <textarea class="ab-textarea" rows="4" :value="reiheText({{ $v }})" @change="reiheSetzen({{ $v }}, $event.target.value)" @input="hoehe($event.target)"
+                  x-init="$nextTick(() => hoehe($el))" placeholder="Eine Aufgabe je Zeile, Lücken als ___ (ein _ = Kästchen für ein Zeichen wie &lt; &gt; =)" :disabled="!blatt.darf_bearbeiten" aria-label="Aufgaben der Reihe"></textarea>
+        <label class="flex items-center gap-2 text-sm">Spalten im Original
+            <input type="number" min="1" max="6" class="ab-input ab-input-sm w-20" x-model.number="{{ $v }}.spalten" @input="geaendert()" :disabled="!blatt.darf_bearbeiten">
+            <span class="text-slate-500">Im Großdruck setzt das Blatt so viele Spalten, wie nebeneinander passen.</span>
+        </label>
+    </div>
+</template>
+
 {{-- Kasten (Schild, Info-Kasten) --}}
 <template x-if="{{ $v }}.typ === 'kasten'">
     <div class="grid gap-2">

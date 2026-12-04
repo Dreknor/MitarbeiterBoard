@@ -115,7 +115,7 @@ class GeminiErkenner implements AbErkenner
         $roh = ErkennerVorgaben::jsonLesen($text);
         if (! is_array($roh)) {
             throw new AbErkennungFehler($grund === 'MAX_TOKENS'
-                ? 'Das Blatt ist zu umfangreich für eine Erkennung. Bitte in mehreren Teilen erfassen.'
+                ? AbErkennungFehler::ZU_LANG
                 : 'Die Antwort von Gemini konnte nicht gelesen werden.');
         }
 

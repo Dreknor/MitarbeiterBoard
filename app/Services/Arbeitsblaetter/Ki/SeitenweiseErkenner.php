@@ -10,10 +10,15 @@ use setasign\Fpdi\Fpdi;
  * die Antwortlänge der Modelle sprengen („zu umfangreich“). Die Seiten werden in Abschnitte geteilt,
  * einzeln erkannt und wieder zusammengefügt (Seitenzahlen der Abbildungen werden verschoben).
  * Kann ein PDF nicht geteilt werden (FPDI liest nicht jedes PDF), geht es wie bisher im Ganzen.
+ * Fotos werden einzeln erkannt (ein Foto braucht oft schon viele Bausteine – Aufgabenreihen, Tabellen).
+ * Bricht eine Antwort an der Längengrenze ab, wird der Abschnitt weiter geteilt, bis zur einzelnen Seite.
  */
 class SeitenweiseErkenner implements AbErkenner
 {
     public const MAX_SEITEN = 3;
+
+    /** Fotos je Anfrage. */
+    public const MAX_FOTOS = 1;
 
     public function __construct(private AbErkenner $innen, private int $maxSeiten = self::MAX_SEITEN)
     {
@@ -41,11 +46,26 @@ class SeitenweiseErkenner implements AbErkenner
         return $nachfrage ? new self($nachfrage, $this->maxSeiten) : null;
     }
 
+    /** Gutachter des inneren Treibers (falls er einen anbietet). */
+    public function gutachter(): ?AbGutachter
+    {
+        return $this->innen instanceof AbGutachter && $this->innen->gutachterBereit() ? $this->innen : null;
+    }
+
     public function erkennen(array $seiten, ?string $textHinweis = null): AbErkennung
     {
         $abschnitte = $this->aufteilen($seiten);
         if (count($abschnitte) <= 1) {
-            return $this->innen->erkennen($seiten, $textHinweis);
+            try {
+                return $this->innen->erkennen($seiten, $textHinweis);
+            } catch (AbErkennungFehler $e) {
+                // zu lang: mit kleineren Abschnitten noch einmal (geht nur, solange es mehr als eine Seite ist)
+                if (! $e->zuLang() || $this->maxSeiten <= 1 || ($abschnitte[0][2] ?? 1) <= 1) {
+                    throw $e;
+                }
+
+                return (new self($this->innen, 1))->erkennen($seiten, $textHinweis);
+            }
         }
 
         $bausteine = [];
@@ -55,7 +75,7 @@ class SeitenweiseErkenner implements AbErkenner
         $modell = null;
         foreach ($abschnitte as [$teil, $versatz, $anzahl]) {
             // Die Textebene gilt fürs ganze Dokument – je Abschnitt würde sie mehr verwirren als helfen
-            $e = $this->innen->erkennen($teil, null);
+            $e = $this->abschnittErkennen($teil, $anzahl);
             $modell ??= $e->modell;
             $kosten += $e->kostenCent;
             $hinweise = array_merge($hinweise, $e->hinweise);
@@ -76,6 +96,20 @@ class SeitenweiseErkenner implements AbErkenner
         );
     }
 
+    /** Ein Abschnitt; bricht die Antwort an der Längengrenze ab, Seite für Seite. */
+    private function abschnittErkennen(array $teil, int $anzahl): AbErkennung
+    {
+        try {
+            return $this->innen->erkennen($teil, null);
+        } catch (AbErkennungFehler $e) {
+            if (! $e->zuLang() || $anzahl <= 1) {
+                throw $e;
+            }
+
+            return (new self($this->innen, 1))->erkennen($teil, null);
+        }
+    }
+
     /**
      * @return array<int, array{0: array, 1: int, 2: int}> Abschnitte: [Seiten, Seitenversatz, Seitenzahl]
      */
@@ -83,11 +117,12 @@ class SeitenweiseErkenner implements AbErkenner
     {
         $bilder = array_values(array_filter($seiten, fn ($s) => str_starts_with((string) $s['mime'], 'image/')));
         if (count($bilder) === count($seiten)) {
-            if (count($seiten) <= $this->maxSeiten) {
+            $je = max(1, min($this->maxSeiten, self::MAX_FOTOS));
+            if (count($seiten) <= $je) {
                 return [[$seiten, 0, count($seiten)]];
             }
 
-            return array_map(fn ($teil, $i) => [$teil, $i * $this->maxSeiten, count($teil)], array_chunk($seiten, $this->maxSeiten), array_keys(array_chunk($seiten, $this->maxSeiten)));
+            return array_map(fn ($teil, $i) => [$teil, $i * $je, count($teil)], array_chunk($seiten, $je), array_keys(array_chunk($seiten, $je)));
         }
 
         if (count($seiten) !== 1 || $seiten[0]['mime'] !== 'application/pdf') {

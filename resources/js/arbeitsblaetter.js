@@ -807,10 +807,14 @@ function registerComponents(Alpine) {
         const ICONS = {
             ueberschrift: 'fa-heading', anweisung: 'fa-bullhorn', text: 'fa-align-left', aufgabe: 'fa-list-ol',
             ankreuzen: 'fa-check-square', tabelle: 'fa-table', schreiblinien: 'fa-grip-lines', bild: 'fa-image',
-            kasten: 'fa-square', rechenfeld: 'fa-th', zeichenflaeche: 'fa-pencil-alt',
+            kasten: 'fa-square', rechenfeld: 'fa-th', zeichenflaeche: 'fa-pencil-alt', reihe: 'fa-grip-horizontal',
         };
 
         const segmenteZuText = (segmente) => (segmente || []).map((s) => (s.typ === 'luecke' ? '_'.repeat(Math.max(3, s.laenge || 4)) : (s.text || ''))).join('');
+        // Aufgabenreihe: ein einzelnes „_“ ist ein Kästchen für ein Zeichen (<, >, =), ab „___“ eine Lücke
+        const reiheZuText = (e) => (e || []).map((s) => (s.typ === 'luecke' ? (s.laenge <= 1 ? '_' : '_'.repeat(Math.max(3, s.laenge || 4))) : (s.text || ''))).join('');
+        const textZuReihe = (text) => (text || '').split(/(_{3,}|(?<![_\p{L}\d])_(?![_\p{L}\d]))/u).filter((t) => t !== '' && t !== undefined)
+            .map((t) => (/^_+$/.test(t) ? { typ: 'luecke', laenge: t.length === 1 ? 1 : Math.min(40, t.length) } : { typ: 'text', text: t }));
         const textZuSegmente = (text) => (text || '').split(/(_{3,})/).filter((t) => t !== '').map((t) => (/^_{3,}$/.test(t) ? { typ: 'luecke', laenge: Math.min(40, t.length) } : { typ: 'text', text: t }));
 
         function leererBaustein(typ, text = '') {
@@ -825,6 +829,7 @@ function registerComponents(Alpine) {
                 case 'kasten': return { id, typ, titel: '', inhalt: textZuSegmente(text) };
                 case 'rechenfeld': return { id, typ, reihen: 2, inhalt: [] };
                 case 'tabelle': return { id, typ, zeilen: [[text, ''], ['', '']], kopfzeile: false };
+                case 'reihe': return { id, typ, spalten: 2, eintraege: (text || '').split('\n').filter((z) => z.trim() !== '').map(textZuReihe) };
                 case 'schreiblinien': return { id, typ, anzahl: 3, lineatur: 'einfach' };
                 case 'bild': return { id, typ, media_id: null, beschreibung: text, quelle: null };
                 default: return { id, typ: 'text', inhalt: textZuSegmente(text) };
@@ -840,6 +845,7 @@ function registerComponents(Alpine) {
                 case 'ankreuzen': return b.frage || '';
                 case 'tabelle': return (b.zeilen?.[0] || []).join(' ');
                 case 'kasten': return [b.titel, segmenteZuText(b.inhalt)].filter(Boolean).join('\n');
+                case 'reihe': return (b.eintraege || []).map(reiheZuText).join('\n');
                 case 'rechenfeld': return segmenteZuText(b.inhalt);
                 case 'bild': return b.beschreibung || '';
                 default: return '';
@@ -1134,6 +1140,18 @@ function registerComponents(Alpine) {
                 neu.id = alt.id;
                 if (alt.typ === 'aufgabe' && typ === 'text') neu.inhalt = kopie(alt.inhalt);
                 if (alt.typ === 'text' && typ === 'aufgabe') neu.inhalt = kopie(alt.inhalt);
+                // Tabelle ohne Bedeutung der Spalten → Aufgabenreihe: je Zeile eine Aufgabe, leere Zellen werden Lücken
+                if (alt.typ === 'tabelle' && typ === 'reihe') {
+                    neu.spalten = Math.min(6, Math.max(1, (alt.zeilen?.[0] || []).length > 3 ? 2 : 1));
+                    neu.eintraege = (alt.zeilen || []).map((z) => textZuReihe(z.map((c) => (String(c).trim() === '' ? '____' : String(c).trim())).join(' '))).filter((e) => e.length);
+                }
+                // Aufgabenreihe → Tabelle: je Aufgabe eine Zeile, Lücken werden leere Zellen
+                if (alt.typ === 'reihe' && typ === 'tabelle') {
+                    neu.zeilen = (alt.eintraege || []).map((e) => e.map((s) => (s.typ === 'luecke' ? '' : (s.text || '').trim())).filter((t, i, a) => t !== '' || a[i - 1] !== ''));
+                    const breite = Math.max(1, ...neu.zeilen.map((z) => z.length));
+                    neu.zeilen = neu.zeilen.map((z) => [...z, ...Array(breite - z.length).fill('')]);
+                    if (!neu.zeilen.length) neu.zeilen = [['', '']];
+                }
                 if (eltern && neu.kinder) delete neu.kinder;
                 liste.splice(i, 1, neu);
                 // Teilaufgaben bleiben erhalten (hinter dem Baustein)
@@ -1143,6 +1161,13 @@ function registerComponents(Alpine) {
             },
 
             segText(b) { return segmenteZuText(b.inhalt); },
+
+            reiheText(b) { return (b.eintraege || []).map(reiheZuText).join('\n'); },
+
+            reiheSetzen(b, text) {
+                b.eintraege = text.split('\n').filter((z) => z.trim() !== '').map(textZuReihe);
+                this.geaendert();
+            },
 
             kreuzUmschalten(b, index) {
                 const liste = b.angekreuzt || [];

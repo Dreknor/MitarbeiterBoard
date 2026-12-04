@@ -20,7 +20,8 @@ namespace App\Support;
  *   {"id":"b10","typ":"rechenfeld","reihen":2,"inhalt":[…Vorgabe, z. B. „2 · ___ = ___ €“…]},
  *   {"id":"b7","typ":"bild","media_id":12,"beschreibung":"Kreis, ¾ gefärbt",
  *    "quelle":{"seite":1,"box":[0.1,0.4,0.5,0.7]}},
- *   {"id":"b8","typ":"text","inhalt":[…]}
+ *   {"id":"b8","typ":"text","inhalt":[…]},
+ *   {"id":"b12","typ":"reihe","spalten":3,"eintraege":[[{"typ":"text","text":"1234 g = "},{"typ":"luecke","laenge":6},{"typ":"text","text":" kg"}], …]}
  * ]}
  * ```
  *
@@ -29,6 +30,11 @@ namespace App\Support;
  *   ganze Gruppen zusammenhält.
  * - Unbekannte Typen werden zu `text`; Texte werden gekürzt, Anzahl der Bausteine begrenzt.
  * - `bild.quelle.box` = relative Box [x1, y1, x2, y2] (0–1) auf der Seite des Originals.
+ * - `reihe` (Aufgabenreihe, „Päckchen“): gleichartige kurze Aufgaben, die im Original nur aus Platzgründen in
+ *   Spalten nebeneinander stehen („1234 g = ___ kg“, „5 t ○ 5100 kg“). Jeder Eintrag ist eine Segmentliste;
+ *   `spalten` merkt sich die Spaltenzahl des Originals – wie viele Spalten gesetzt werden, entscheidet der Satz
+ *   nach Profil und Seitenbreite (im Großdruck oft eine Aufgabe je Zeile). Keine Tabelle: es gibt keine
+ *   Spaltenbedeutung, und ein Eintrag wird nie in Zellen zerschnitten.
  */
 class AbStruktur
 {
@@ -39,6 +45,7 @@ class AbStruktur
         'aufgabe' => 'Aufgabe',
         'ankreuzen' => 'Ankreuzen',
         'tabelle' => 'Tabelle',
+        'reihe' => 'Aufgabenreihe',
         'kasten' => 'Kasten',
         'rechenfeld' => 'Rechenfeld',
         'schreiblinien' => 'Schreiblinien',
@@ -56,11 +63,13 @@ class AbStruktur
 
     public const MAX_OPTIONEN = 12;
 
-    public const MAX_ZEILEN = 30;
+    public const MAX_ZEILEN = 40;
 
-    public const MAX_SPALTEN = 10;
+    public const MAX_SPALTEN = 16;
 
     public const MAX_SEGMENTE = 100;
+
+    public const MAX_EINTRAEGE = 60;
 
     public static function leer(): array
     {
@@ -179,6 +188,7 @@ class AbStruktur
                 'text', 'aufgabe' => trim(($b['nummer'] ?? '').' '.self::segmentText($b['inhalt'] ?? [])),
                 'ankreuzen' => trim(($b['frage'] ?? '').' '.implode(' / ', $b['optionen'] ?? [])),
                 'tabelle' => implode(' ', array_map(fn ($z) => implode(' | ', $z), $b['zeilen'] ?? [])),
+                'reihe' => implode("\n", array_map([self::class, 'segmentText'], $b['eintraege'] ?? [])),
                 'kasten' => trim(($b['titel'] ?? '').' '.self::segmentText($b['inhalt'] ?? [])),
                 'rechenfeld' => self::segmentText($b['inhalt'] ?? []),
                 'zeichenflaeche' => '',
@@ -202,6 +212,7 @@ class AbStruktur
         foreach (self::alle($struktur) as $b) {
             $text = match ($b['typ']) {
                 // eine leere Tabelle mit mehreren Zellen ist meist zum Ausfüllen gedacht – nur die Ein-Zellen-Hülle meldet sich
+                'reihe' => empty($b['eintraege']) ? 'Eine Aufgabenreihe ist leer.' : null,
                 'tabelle' => count(collect($b['zeilen'] ?? [])->flatten()) <= 1 && collect($b['zeilen'] ?? [])->flatten()->filter(fn ($z) => trim((string) $z) !== '')->isEmpty()
                     ? 'Eine Tabelle ist leer.' : null,
                 'kasten' => trim(self::segmentText($b['inhalt'] ?? [])) === ''
@@ -280,6 +291,7 @@ class AbStruktur
                 'inhalt' => self::inhalt($roh),
             ],
             'tabelle' => self::tabelle($roh),
+            'reihe' => self::reihe($roh),
             'schreiblinien' => [
                 'anzahl' => max(1, min(30, (int) ($roh['anzahl'] ?? 3))),
                 // einfach = eine Schreiblinie, grundschule = Vierliniensystem mit grauem Mittelband
@@ -421,6 +433,48 @@ class AbStruktur
         $zeilen = array_map(fn ($z) => array_pad($z, $spalten, ''), $zeilen ?: [['']]);
 
         return ['zeilen' => $zeilen, 'kopfzeile' => (bool) ($roh['kopfzeile'] ?? false)];
+    }
+
+    /**
+     * Aufgabenreihe: Einträge als Segmentlisten, ersatzweise als Text mit ___ (Editor) oder als Tabellenzeilen
+     * (Typwechsel Tabelle → Reihe: leere Zellen werden Lücken).
+     */
+    private static function reihe(array $roh): array
+    {
+        $eintraege = [];
+        $quelle = $roh['eintraege'] ?? null;
+        if (! is_array($quelle) && isset($roh['zeilen']) && is_array($roh['zeilen'])) {
+            $quelle = array_map(function ($zeile) {
+                $teile = [];
+                foreach ((array) $zeile as $zelle) {
+                    $zelle = trim(is_scalar($zelle) ? (string) $zelle : '');
+                    $teile[] = $zelle === '' ? '____' : $zelle;
+                }
+
+                return implode(' ', $teile);
+            }, $roh['zeilen']);
+        }
+        if (! is_array($quelle)) {
+            $quelle = preg_split('/\n+/u', self::text($roh['text'] ?? self::segmentText(self::segmente($roh['inhalt'] ?? [])), self::MAX_TEXT * 2)) ?: [];
+        }
+        foreach (array_slice(array_values($quelle), 0, self::MAX_EINTRAEGE) as $eintrag) {
+            $segmente = is_string($eintrag) ? self::reiheMitLuecken(self::text($eintrag, self::MAX_KURZTEXT)) : self::segmente($eintrag);
+            if (trim(self::segmentText($segmente)) !== '') {
+                $eintraege[] = $segmente;
+            }
+        }
+
+        return ['spalten' => max(1, min(6, (int) ($roh['spalten'] ?? 1))), 'eintraege' => $eintraege];
+    }
+
+    /** Wie {@see textMitLuecken()}, aber ein einzelnes „_“ ist ein Kästchen für ein Zeichen (laenge 1). */
+    private static function reiheMitLuecken(string $text): array
+    {
+        $teile = preg_split('/(_{3,}|(?<![_\p{L}\d])_(?![_\p{L}\d]))/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return array_map(fn ($t) => preg_match('/^_+$/u', $t)
+            ? ['typ' => 'luecke', 'laenge' => mb_strlen($t) === 1 ? 1 : min(40, mb_strlen($t))]
+            : ['typ' => 'text', 'text' => $t], $teile);
     }
 
     private static function bild(array $roh): array
