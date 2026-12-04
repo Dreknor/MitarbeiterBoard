@@ -84,23 +84,30 @@ class KaestchenImRasterTest extends TestCase
         $this->assertStringStartsWith('%PDF', app(AbSatzService::class)->pdf($blatt, AbProfil::normalisieren([])));
     }
 
-    public function test_schema_prompt_und_gutachter_kennen_im_raster(): void
+    public function test_schema_prompt_und_gutachter_kennen_rechenfeld_raster(): void
     {
         foreach ([true, false] as $grenzen) {
             $rechenfeld = collect(ErkennerVorgaben::schema($grenzen)['properties']['bausteine']['items']['anyOf'])
                 ->first(fn ($t) => in_array('rechenfeld', $t['properties']['typ']['enum'], true));
-            $this->assertArrayHasKey('im_raster', $rechenfeld['properties']);
+            // eigener Typname im selben Zweig – ein zusätzliches Feld sprengte Anthropics Grammatik-Grenze
+            $this->assertContains(ErkennerVorgaben::RECHENFELD_RASTER, $rechenfeld['properties']['typ']['enum']);
+            $this->assertArrayNotHasKey('im_raster', $rechenfeld['properties']);
         }
-        $this->assertStringContainsString('im_raster = true', ErkennerVorgaben::PROMPT);
-        $this->assertStringContainsString('im_raster', ErkennerVorgaben::GUTACHTER_PROMPT);
+        $this->assertStringContainsString('rechenfeld_raster', ErkennerVorgaben::PROMPT);
+        $this->assertStringContainsString('rechenfeld_raster', ErkennerVorgaben::GUTACHTER_PROMPT);
 
         $roh = ErkennerVorgaben::zuRoh(['seiten' => 1, 'bausteine' => [['id' => 'b1', 'typ' => 'rechenfeld', 'reihen' => 4, 'im_raster' => true, 'inhalt' => []]]]);
-        $this->assertTrue($roh['bausteine'][0]['im_raster']);
+        $this->assertSame('rechenfeld_raster', $roh['bausteine'][0]['typ']);
+        $this->assertArrayNotHasKey('im_raster', $roh['bausteine'][0]);
 
-        // Nachbearbeitung verbindet Gitterzeilen nie zu Fließtext
-        $s = ErkennerVorgaben::umwandeln(['seiten' => 1, 'bausteine' => [
-            ['typ' => 'rechenfeld', 'reihen' => 4, 'im_raster' => true, 'inhalt' => [['typ' => 'text', 'text' => "542 + 49 =\nweiter"]]],
+        // KI-Antwort → Struktur; Gitterzeilen werden nie zu Fließtext verbunden
+        $s = ErkennerVorgaben::struktur(['seiten' => 1, 'bausteine' => [
+            ['typ' => 'rechenfeld_raster', 'reihen' => 4, 'inhalt' => [['typ' => 'text', 'text' => "542 + 49 =\nweiter"]]],
+            ['typ' => 'rechenfeld', 'reihen' => 3],
         ]]);
+        $this->assertSame('rechenfeld', $s['bausteine'][0]['typ']);
+        $this->assertTrue($s['bausteine'][0]['im_raster']);
         $this->assertSame("542 + 49 =\nweiter", $s['bausteine'][0]['inhalt'][0]['text']);
+        $this->assertArrayNotHasKey('im_raster', $s['bausteine'][1]);
     }
 }

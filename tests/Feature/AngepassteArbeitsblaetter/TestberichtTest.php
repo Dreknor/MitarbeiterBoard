@@ -103,7 +103,7 @@ class TestberichtTest extends TestCase
         $this->assertSame(0.35, $haiku->kosten(['input_tokens' => 10000, 'output_tokens' => 5000]), 'Bruchteile eines Cents bleiben erhalten');
         $this->assertSame([200.0, 1000.0], $sonnet->preise());
         // Anthropic: keine Zahlengrenzen, alle Felder Pflicht (max. 24 optionale Felder je Schema)
-        $rechenfeld = collect(ErkennerVorgaben::schema(false)['properties']['bausteine']['items']['anyOf'])->first(fn ($t) => $t['properties']['typ']['enum'] === ['rechenfeld']);
+        $rechenfeld = collect(ErkennerVorgaben::schema(false)['properties']['bausteine']['items']['anyOf'])->first(fn ($t) => in_array('rechenfeld', $t['properties']['typ']['enum'], true));
         $this->assertArrayNotHasKey('minimum', $rechenfeld['properties']['reihen']);
         $this->assertSame(array_keys($rechenfeld['properties']), $rechenfeld['required']);
     }

@@ -217,6 +217,10 @@ final class ErkennerVorgaben
     {
         $baustein = function (array $b, bool $oben) use (&$baustein) {
             $typ = (string) ($b['typ'] ?? '');
+            if ($typ === self::RECHENFELD_RASTER) {
+                $b['typ'] = $typ = 'rechenfeld';
+                $b['im_raster'] = true;
+            }
             $kinder = isset($b['kinder']) && is_array($b['kinder']) ? array_values(array_filter($b['kinder'], 'is_array')) : [];
 
             // Kasten ohne Text (die KI hat ihn nicht abgeschrieben): lieber als Abbildung übernehmen als leer lassen
@@ -442,9 +446,8 @@ final class ErkennerVorgaben
             ], ['text'], 'Gerahmter Text: Merkkasten, Wortspeicher, Schild, Sprechblase'),
             'rechenfeld' => $objekt('rechenfeld', [
                 'reihen' => $g(['type' => 'integer', 'description' => 'Anzahl der Kästchenreihen wie im Original'], ['minimum' => 1, 'maximum' => 20]),
-                'inhalt' => ['type' => 'array', 'items' => $segment, 'description' => 'Vorgedruckte Hilfe, z. B. „2 · ___ = ___ €“; bei im_raster alles, was in den Kästchen steht, Zeilen mit \n getrennt'],
-                'im_raster' => ['type' => 'boolean', 'description' => 'true = Aufgabe/Hilfszeilen stehen IN den Kästchen (eine Ziffer je Kästchen, Lücke = leere Kästchen je Stelle); false = freies Gitter'],
-            ], ['reihen'], 'Kariertes Feld zum Rechnen'),
+                'inhalt' => ['type' => 'array', 'items' => $segment, 'description' => 'rechenfeld: vorgedruckte Hilfe, z. B. „2 · ___ = ___ €“; rechenfeld_raster: alles, was in den Kästchen steht, Zeilen mit \n getrennt'],
+            ], ['reihen'], 'rechenfeld = kariertes Feld zum Rechnen; rechenfeld_raster = Aufgabe/Hilfszeilen stehen IN den Kästchen (eine Ziffer je Kästchen)'),
             'schreiblinien' => $objekt('schreiblinien', [
                 'anzahl' => $g(['type' => 'integer'], ['minimum' => 1, 'maximum' => 30]),
                 'lineatur' => ['type' => 'string', 'enum' => AbStruktur::LINEATUREN, 'description' => 'grundschule = Vierliniensystem (Ober-, Mittel-, Grund-, Unterlinie, oft graues Mittelband), sonst einfach'],
@@ -458,6 +461,10 @@ final class ErkennerVorgaben
                 'box' => $g(['type' => 'array', 'items' => $g(['type' => 'number'], ['minimum' => 0, 'maximum' => 1]), 'description' => '[x1, y1, x2, y2] relativ zur Seite, Werte 0 bis 1'], ['minItems' => 4, 'maxItems' => 4]),
             ], ['beschreibung', 'seite', 'box'], 'Grafik, die man zum Lösen sehen muss'),
         ];
+
+        // Kästchen als Teil der Aufgabe: eigener Typname im Zweig des rechenfeld statt eines weiteren Felds –
+        // ein zusätzliches Boolean sprengte bei Anthropic die Grammatik-Grenze („compiled grammar too large“)
+        $typen['rechenfeld']['properties']['typ']['enum'] = ['rechenfeld', self::RECHENFELD_RASTER];
 
         // flache Liste: Unterbausteine einer Aufgabe tragen teil_von_aufgabe = true ({@see gruppieren()}) –
         // verschachtelte Typlisten machen das Schema für Anthropic zu groß
@@ -500,10 +507,13 @@ final class ErkennerVorgaben
     {
         $flach = function (array $b, bool $teil) {
             $r = ['typ' => $b['typ']];
-            foreach (['text', 'nummer', 'inhalt', 'frage', 'optionen', 'mehrfach', 'angekreuzt', 'zeilen', 'kopfzeile', 'reihen', 'im_raster', 'anzahl', 'lineatur', 'hoehe', 'beschreibung', 'eintraege', 'spalten', 'titel'] as $feld) {
+            foreach (['text', 'nummer', 'inhalt', 'frage', 'optionen', 'mehrfach', 'angekreuzt', 'zeilen', 'kopfzeile', 'reihen', 'anzahl', 'lineatur', 'hoehe', 'beschreibung', 'eintraege', 'spalten', 'titel'] as $feld) {
                 if (array_key_exists($feld, $b)) {
                     $r[$feld] = $b[$feld];
                 }
+            }
+            if ($b['typ'] === 'rechenfeld' && ! empty($b['im_raster'])) {
+                $r['typ'] = self::RECHENFELD_RASTER;
             }
             if ($b['typ'] === 'kasten') {
                 $r['text'] = AbStruktur::segmentText($b['inhalt'] ?? []);
@@ -527,6 +537,9 @@ final class ErkennerVorgaben
 
         return ['seiten' => (int) ($struktur['seiten'] ?? 1), 'bausteine' => $liste];
     }
+
+    /** Typname im KI-Format für ein Rechenfeld mit `im_raster` (Kästchen gehören zur Aufgabe). */
+    public const RECHENFELD_RASTER = 'rechenfeld_raster';
 
     /** Befund-Kategorien des Gutachters (Auswertung im Gutachter-Log). */
     public const BEFUND_KATEGORIEN = [
@@ -611,14 +624,14 @@ Vergleiche die Bausteine Zeile für Zeile mit dem Original und prüfe:
 1. Vollständigkeit: fehlt eine Aufgabe, Teilaufgabe, Tabellenzeile, Tabellenspalte (auch Antwortspalten ganz rechts mit vorgedruckten Einheiten/Kommas), ein Wert, ein Beispiel, ein Kasten, ein Bild, das man zum Lösen braucht?
 2. Abschreibfehler: Zahlen, Kommas, Einheiten, Brüche, Rechenzeichen, Wörter, Namen von abgebildeten Gegenständen (genau hinsehen: Zug ≠ Bus).
 3. Zuordnung und Reihenfolge: gehört Material (Kärtchen, Tabelle, Rechenfeld, Antwortzeile) zur richtigen Aufgabe, in der Reihenfolge des Blatts? Nummern richtig?
-4. Form nach den Erfassungsregeln unten: Aufgaben, die nur nebeneinander in Spalten stehen, sind eine reihe (keine tabelle, kein Fließtext); echte Tabellen haben alle Spalten und Köpfe (zweizeilige Köpfe wie beschrieben); Lücken, Kästchen für ein Zeichen (laenge 1), Schreiblinien und Rechenfelder dort, wo das Kind schreibt; vorgedruckte Hilfszeilen übernommen; Kästchen, in denen Aufgabe oder Hilfszeilen stehen (Ziffern stellengerecht je Kästchen), als rechenfeld mit im_raster = true und dem Inhalt darin – nicht als Linien über einem leeren Gitter.
+4. Form nach den Erfassungsregeln unten: Aufgaben, die nur nebeneinander in Spalten stehen, sind eine reihe (keine tabelle, kein Fließtext); echte Tabellen haben alle Spalten und Köpfe (zweizeilige Köpfe wie beschrieben); Lücken, Kästchen für ein Zeichen (laenge 1), Schreiblinien und Rechenfelder dort, wo das Kind schreibt; vorgedruckte Hilfszeilen übernommen; Kästchen, in denen Aufgabe oder Hilfszeilen stehen (Ziffern stellengerecht je Kästchen), als rechenfeld_raster mit dem Inhalt darin – nicht als Linien über einem leeren Gitter.
 5. Nichts Erfundenes: keine Lösungen, keine Kommentare, keine Texte, die nicht im Original stehen; Lösungsseiten, Punktefelder und Lehrkraft-Hinweise gehören nicht hinein.
 
 Antwort:
 - befunde: NUR echte Fehler (nie „stimmt“, „ist korrekt“, „unverändert“), jeder als kurzer deutscher Satz für die Lehrkraft (was war falsch, was ist jetzt richtig), schwere = kritisch (Aufgabe so nicht lösbar oder falsch), wichtig (erschwert die Arbeit deutlich), klein (Schönheitsfehler). Keine Befunde für Dinge, die stimmen. Keine Befunde über Layout, Schriftgröße oder Seitenumbrüche – die entstehen später automatisch aus dem Sehprofil.
 - geaendert = true und bausteine = die VOLLSTÄNDIGE korrigierte Liste (alle Bausteine, auch die unveränderten, im selben Format wie die Vorlage), wenn du etwas korrigierst. Ist alles richtig: geaendert = false, befunde = [] und bausteine = die Vorlage unverändert.
 - kategorie je Befund: fehlt (Inhalt fehlte), abschreibfehler (Zahl, Einheit, Bruch, Wort, Bildname falsch), zuordnung (falsche Aufgabe oder Reihenfolge), form (ungünstiger Bausteintyp: Tabelle statt Reihe, fehlende Lücken/Hilfszeilen, Anweisung statt Text …), erfunden (Lösung, Kommentar, nicht vorhandener Text), sonstiges.
-- Format: antworte NUR mit einem JSON-Objekt {"befunde": [{"schwere": "kritisch|wichtig|klein", "kategorie": "fehlt|abschreibfehler|zuordnung|form|erfunden|sonstiges", "text": "…"}], "geaendert": true|false, "seiten": n, "bausteine": [ … ]} – ohne Text davor oder danach. Die Bausteine haben dieselben Felder wie in der Vorlage (typ, text, nummer, inhalt mit {"typ":"text","text":…}/{"typ":"luecke","laenge":n}, zeilen, kopfzeile, eintraege, spalten, optionen, frage, reihen, im_raster, anzahl, hoehe, beschreibung, seite, box, titel, teil_von_aufgabe).
+- Format: antworte NUR mit einem JSON-Objekt {"befunde": [{"schwere": "kritisch|wichtig|klein", "kategorie": "fehlt|abschreibfehler|zuordnung|form|erfunden|sonstiges", "text": "…"}], "geaendert": true|false, "seiten": n, "bausteine": [ … ]} – ohne Text davor oder danach. Die Bausteine haben dieselben Felder wie in der Vorlage (typ, text, nummer, inhalt mit {"typ":"text","text":…}/{"typ":"luecke","laenge":n}, zeilen, kopfzeile, eintraege, spalten, optionen, frage, reihen, anzahl, hoehe, beschreibung, seite, box, titel, teil_von_aufgabe).
 - Ändere nur, was nachweislich vom Original abweicht oder den Regeln widerspricht. Nichts kürzen, nichts zusammenfassen, Aufgaben nicht lösen. Bild-Bausteine mit seite und box beibehalten (Box nur korrigieren, wenn sie offensichtlich daneben liegt).
 
 Die Erfassungsregeln der ersten KI (gelten auch für deine Korrektur):
@@ -639,7 +652,8 @@ Bausteine (Feld typ):
 - reihe: Aufgabenreihe („Päckchen“) – viele gleichartige, voneinander unabhängige kurze Aufgaben, die im Original nur aus Platzgründen in zwei oder mehr Spalten nebeneinander stehen: „1234 g = ___ kg“, „5 t ○ 5100 kg“ (Vergleichen), „3 · 4 = ___“, „7 + ___ = 10“. eintraege = je Aufgabe EINE Liste aus Text und Lücken (das ganze Päckchen in Lesereihenfolge – erst die erste Spalte von oben nach unten, dann die nächste), spalten = Spaltenzahl im Original. Ein Kreis oder Kästchen zum Eintragen eines Zeichens (<, >, =) ist eine luecke mit laenge 1. Keine tabelle dafür: Spalten ohne Überschrift und ohne Bedeutung sind keine Tabelle.
 - tabelle: echte Tabelle mit Bedeutung der Spalten/Zeilen (Spaltenköpfe, Stellenwerttafel, Umwandlungstabelle, Wertetabelle). Jede Tabelle mit ALLEN Zeilen und Zellen (zeilen = Liste von Zeilen, jede Zeile eine Liste von Zelltexten, leere Zellen ""; kopfzeile = true, wenn die erste Zeile Überschriften enthält). Strichlisten als Tabelle mit den Strichen als Text („IIII“), Buchstabengitter/Suchsel als Tabelle mit genau einem Buchstaben je Zelle. Eine Tabelle ohne zeilen ist falsch.
 - ankreuzen: Kästchen zum Ankreuzen. optionen = Beschriftungen der Kästchen. frage nur, wenn über den Kästchen eine eigene Frage steht. mehrfach = true bei eckigen Kästchen, wenn mehrere angekreuzt werden dürfen. angekreuzt = Indizes der im Original schon angekreuzten Kästchen (Beispiel).
-- rechenfeld: kariertes Feld/Rechenkästchen (reihen = genaue Anzahl der Kästchenreihen im Original). im_raster = true, wenn Aufgabe, Ziffern oder Hilfszeilen IN den Kästchen stehen (die Kästchen gehören zur Aufgabe), sonst false (freies Gitter für Nebenrechnungen). Vorgedruckte Hilfen als inhalt mit Lücken.
+- rechenfeld: kariertes Feld/Rechenkästchen als freies Gitter für Nebenrechnungen (reihen = genaue Anzahl der Kästchenreihen im Original). Vorgedruckte Hilfen als inhalt mit Lücken.
+- rechenfeld_raster: wie rechenfeld, aber Aufgabe, Ziffern oder Hilfszeilen stehen IN den Kästchen (die Kästchen gehören zur Aufgabe); inhalt = alles im Gitter, Zeile für Zeile.
 - schreiblinien: freie Linien zum Schreiben ohne Text davor (anzahl = Zahl der Schreibzeilen wie im Original; lineatur = grundschule bei Grundschul-Lineatur – je Schreibzeile mehrere Hilfslinien bzw. ein graues Mittelband –, sonst einfach).
 - zeichenflaeche: leere Fläche oder leerer Rahmen zum Zeichnen, Malen, Kleben (hoehe in Schreibzeilen, z. B. 4 für eine kleine, 10 für eine halbe Seite). Bei „Zeichne …“/„Male …“/„Draw …“ ohne vorgedrucktes Bild immer eine zeichenflaeche anlegen.
 - bild: nur Grafiken, deren Inhalt man zum Lösen sehen muss: Diagramme, Zahlenstrahl/Rechenstrich, Münzen, geometrische Formen, Bildfolgen, Bilder zum Benennen, Ausmalbilder (beschreibung sachlich; seite; box = [x1, y1, x2, y2] relativ zur Seite mit Werten von 0 bis 1 – 0 = links/oben, 1 = rechts/unten –, die ganze Grafik vollständig umschließend, aber ohne Aufgabentext darüber oder darunter). Schmückende Illustrationen (Figuren neben den Aufgaben, Cliparts, Rahmen, Logos) weglassen.
@@ -653,10 +667,10 @@ Sehgerechte Form – so umbauen, dass ein Kind mit Sehbehinderung ohne Suchen ar
 - Arbeitsraum nie weglassen: eine Frage, die einen Satz als Antwort verlangt, bekommt mindestens 2 schreiblinien; Rechenaufgaben mit Platz für Rechenwege oder Nebenrechnungen bekommen ein rechenfeld (mindestens 3 reihen); zeichenflaeche so hoch wie im Original (halbe Seite ≈ 10).
 - Zuordnen zu Bildern: die bild-Bausteine werden im Blatt der Reihe nach mit 1, 2, 3 … nummeriert – in der Tabelle links „Bild 1“, „Bild 2“ … in derselben Reihenfolge, rechts "".
 - Kästchen genau ansehen – gehören sie zur Aufgabe oder sind sie nur freier Platz?
-  · Teil der Aufgabe (im_raster = true): Die Aufgabe oder die Hilfszeilen stehen IM Kästchengitter, Ziffern und Rechenzeichen einzeln in Kästchen, Antworten werden Ziffer für Ziffer in Kästchen eingetragen (damit Einer, Zehner, Hunderter untereinander stehen). Dann ist das Gitter mit allem darin EIN rechenfeld mit im_raster = true: inhalt = alles, was im Gitter steht, Zeile für Zeile (Zeilen mit \n trennen; eine leere Kästchenreihe dazwischen = Leerzeile \n\n), jedes leere Eintragsfeld als luecke mit laenge = Zahl der Kästchen bzw. Stellen (dreistellige Zahl → laenge 3). reihen = alle Kästchenreihen des Gitters, auch die beschriebenen. Den Inhalt NICHT zusätzlich als text oder reihe davor erfassen.
-  · Freies Gitter (im_raster = false): unter oder neben einer Aufgabe, die außerhalb des Gitters steht, nur leere Kästchen für Nebenrechnungen. Dann die Aufgabe als text bzw. reihe, danach das rechenfeld ohne inhalt.
-- Halbschriftliches Rechnen auf Kästchenpapier („Rechne halbschriftlich!“, Hilfszeilen mit nur „+“ und „=“ bzw. „−“ und „=“ an festen Stellen): Stehen Aufgabe und Hilfszeilen in den Kästchen, je Aufgabe ein rechenfeld mit im_raster = true, z. B. inhalt „542 + 49 =\n\n“, luecke 3, „ + “, luecke 3, „ = “, luecke 3, „\n\n“, luecke 3, „ + “, luecke 3, „ = “, luecke 3 – genau so viele Hilfszeilen wie im Original, die freien Kästchenreihen darunter zählen zu reihen. Stehen die Hilfszeilen als Linien außerhalb eines Gitters: die Aufgabe als text („542 + 49 =“), die Hilfszeilen als reihe mit spalten = 1 (je Hilfszeile ein Eintrag „___ + ___ = ___“), freie Kästchen danach als rechenfeld mit im_raster = false. Nie als tabelle.
-- Schriftliches Rechnen (Zahlen untereinander ins Gitter schreiben): erst die Zahlen als text (eine Zahl je Zeile), direkt danach das rechenfeld (teil_von_aufgabe = true, im_raster = false); im Gitter vorgedruckte Zeichen und Einheiten (Rechenzeichen „+“, Einheit „g“ an den Einern, Ergebnisstrich) als inhalt des rechenfeld – nur, was wirklich dort steht (z. B. „+“ und „g“), nichts dazu erfinden.
+  · Teil der Aufgabe (typ rechenfeld_raster): Die Aufgabe oder die Hilfszeilen stehen IM Kästchengitter, Ziffern und Rechenzeichen einzeln in Kästchen, Antworten werden Ziffer für Ziffer in Kästchen eingetragen (damit Einer, Zehner, Hunderter untereinander stehen). Dann ist das Gitter mit allem darin EIN rechenfeld_raster: inhalt = alles, was im Gitter steht, Zeile für Zeile (Zeilen mit \n trennen; eine leere Kästchenreihe dazwischen = Leerzeile \n\n), jedes leere Eintragsfeld als luecke mit laenge = Zahl der Kästchen bzw. Stellen (dreistellige Zahl → laenge 3). reihen = alle Kästchenreihen des Gitters, auch die beschriebenen. Den Inhalt NICHT zusätzlich als text oder reihe davor erfassen.
+  · Freies Gitter (typ rechenfeld): unter oder neben einer Aufgabe, die außerhalb des Gitters steht, nur leere Kästchen für Nebenrechnungen. Dann die Aufgabe als text bzw. reihe, danach das rechenfeld ohne inhalt.
+- Halbschriftliches Rechnen auf Kästchenpapier („Rechne halbschriftlich!“, Hilfszeilen mit nur „+“ und „=“ bzw. „−“ und „=“ an festen Stellen): Stehen Aufgabe und Hilfszeilen in den Kästchen, je Aufgabe ein rechenfeld_raster, z. B. inhalt „542 + 49 =\n\n“, luecke 3, „ + “, luecke 3, „ = “, luecke 3, „\n\n“, luecke 3, „ + “, luecke 3, „ = “, luecke 3 – genau so viele Hilfszeilen wie im Original, die freien Kästchenreihen darunter zählen zu reihen. Stehen die Hilfszeilen als Linien außerhalb eines Gitters: die Aufgabe als text („542 + 49 =“), die Hilfszeilen als reihe mit spalten = 1 (je Hilfszeile ein Eintrag „___ + ___ = ___“), freie Kästchen danach als rechenfeld. Nie als tabelle.
+- Schriftliches Rechnen (Zahlen untereinander ins Gitter schreiben): erst die Zahlen als text (eine Zahl je Zeile), direkt danach das rechenfeld (teil_von_aufgabe = true, nicht rechenfeld_raster); im Gitter vorgedruckte Zeichen und Einheiten (Rechenzeichen „+“, Einheit „g“ an den Einern, Ergebnisstrich) als inhalt des rechenfeld – nur, was wirklich dort steht (z. B. „+“ und „g“), nichts dazu erfinden.
 - Objektnamen bei Bildern genau benennen (Zug nicht Bus, Gießkanne nicht Kanne) – im Zweifel nach dem Aussehen, nicht raten.
 - Mehrere Rechenaufgaben nebeneinander in Spalten (Einmaleins-Päckchen, „a) ___, 553, ___“ Nachbarzahlen): eine reihe, kein Fließtext – jede Aufgabe ein eigener Eintrag.
 - Punktefelder für die Bewertung („/10“, „___ / 4 P.“) und Schul-/Klassenangaben im Kopf weglassen. Namens- und Datumsfeld immer übernehmen: als text direkt nach der Überschrift, je Feld eine Zeile („Name: “ Lücke, „\nDatum: “ Lücke).
