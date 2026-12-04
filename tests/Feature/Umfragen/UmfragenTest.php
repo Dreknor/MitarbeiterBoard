@@ -528,8 +528,8 @@ class UmfragenTest extends TestCase
         $admin = auth()->user();
         $this->group->users()->attach($admin->id);
 
-        $this->get(url($this->group->name.'/themes/'.$this->theme->id.'/close'))
-            ->assertSessionHas('Meldung', 'Thema geschlossen. Die laufende Umfrage bleibt bis zu ihrem Ende geöffnet.');
+        $this->post(url($this->group->name.'/themes/'.$this->theme->id.'/close'))
+            ->assertSessionHas('Meldung', 'Thema geschlossen. Versehentlich? Im Archiv lässt es sich über „Wieder öffnen“ zurückholen. Die laufende Umfrage bleibt bis zu ihrem Ende geöffnet.');
         $this->assertTrue(Umfrage::first()->laeuft());
     }
 

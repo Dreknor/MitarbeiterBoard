@@ -65,7 +65,9 @@
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {{-- Formular --}}
         <form action="{{ $action }}" method="post" enctype="multipart/form-data" class="xl:col-span-2 min-w-0"
-              @submit="if (sending) { $event.preventDefault(); return; } sending = true">
+              @submit="if (sending) { $event.preventDefault(); return; }
+                       if ($el.querySelector('[name=completed]')?.checked && ! confirm('Thema wirklich abschließen? Es verschwindet danach aus der Themenliste.')) { $event.preventDefault(); return; }
+                       sending = true">
             @csrf
             @if($bearbeiten) @method('put') @endif
 

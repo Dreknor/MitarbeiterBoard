@@ -10,6 +10,7 @@ use App\Models\Group;
 use App\Models\Protocol;
 use App\Models\Subscription;
 use App\Models\Theme;
+use App\Services\Themes\ThemeAbschlussService;
 use App\Models\Type;
 use App\Models\User;
 use Carbon\Carbon;
@@ -281,14 +282,7 @@ class ThemeController extends Controller
             ]);
         }
 
-        $theme->update(['completed' => 0]);
-
-        $protocol = Protocol::create([
-            'creator_id' => auth()->id(),
-            'theme_id' => $theme->id,
-            'protocol'  => 'Thema wieder aktiviert',
-        ]);
-        $protocol->save();
+        app(ThemeAbschlussService::class)->wiederOeffnen($theme, auth()->user());
 
 
         return redirect()->back()->with([
@@ -809,28 +803,57 @@ class ThemeController extends Controller
 
     public function closeTheme($groupname, Theme $theme)
     {
-        if (! auth()->user()->can('complete theme')) {
+        $abschluss = app(ThemeAbschlussService::class);
+
+        if ($theme->completed) {
+            return redirect(url($groupname.'/themes/'.$theme->id))->with([
+                'type'    => 'info',
+                'Meldung' => 'Thema ist bereits geschlossen.',
+            ]);
+        }
+
+        if (! $abschluss->darfAbschliessen(auth()->user(), $theme)) {
             return redirect()->back()->with([
                 'type'  => 'danger',
                'Meldung'=> 'Berechtigung fehlt',
             ]);
         }
 
-        $theme->update([
-               'completed' => 1,
-           ]);
-
-        $protocol = new Protocol([
-               'creator_id' => auth()->id(),
-               'theme_id'   => $theme->id,
-               'protocol'   => 'Thema geschlossen',
-           ]);
-        $protocol->save();
+        $abschluss->abschliessen($theme, auth()->user());
 
         return redirect(url($groupname.'/themes#'.$theme->date->format('Ymd')))->with([
                'type'  => 'success',
-               'Meldung'=> 'Thema geschlossen.'.app(\App\Services\Umfragen\UmfrageService::class)->abschlussHinweis($theme),
+               'Meldung'=> 'Thema geschlossen. Versehentlich? Im Archiv lässt es sich über „Wieder öffnen“ zurückholen.'.app(\App\Services\Umfragen\UmfrageService::class)->abschlussHinweis($theme),
            ]);
+    }
+
+    /**
+     * Abgeschlossenes Thema wieder öffnen (z. B. nach versehentlichem Abschließen).
+     */
+    public function reopen($groupname, Theme $theme)
+    {
+        $abschluss = app(ThemeAbschlussService::class);
+
+        if (! $theme->completed) {
+            return redirect(url($groupname.'/themes/'.$theme->id))->with([
+                'type'    => 'info',
+                'Meldung' => 'Thema ist bereits offen.',
+            ]);
+        }
+
+        if (! $abschluss->darfWiederOeffnen(auth()->user(), $theme)) {
+            return redirect()->back()->with([
+                'type'    => 'danger',
+                'Meldung' => 'Berechtigung fehlt',
+            ]);
+        }
+
+        $abschluss->wiederOeffnen($theme, auth()->user());
+
+        return redirect(url($groupname.'/themes/'.$theme->id))->with([
+            'type'    => 'success',
+            'Meldung' => 'Thema wurde wieder geöffnet.',
+        ]);
     }
 
     public function move($groupname, Theme $theme, $newDate, $redirect = false){

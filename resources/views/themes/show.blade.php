@@ -5,13 +5,15 @@
 @endpush
 
 @php
-    $canClose = ($theme->creator_id == auth()->id() or auth()->user()->can('complete theme') or (!$theme->group->proteced and auth()->user()->groups()->contains($theme->group))) and !$theme->completed;
+    $abschluss = app(\App\Services\Themes\ThemeAbschlussService::class);
+    $canClose  = $abschluss->darfAbschliessen(auth()->user(), $theme);
+    $canReopen = $abschluss->darfWiederOeffnen(auth()->user(), $theme);
     $canManage = ($theme->creator_id == auth()->id() or auth()->user()->can('create themes')) and !$theme->completed;
     $canDelete = $theme->creator_id == auth()->user()->id and $theme->protocols->count() == 0 and $theme->priority == null and $theme->date->startOfDay()->greaterThan(\Carbon\Carbon::now()->startOfDay());
 @endphp
 
 @section('content')
-<div class="theme-wrapper" id="top" x-data="{ showShare: false, showTask: {{ old('assign') !== null ? 'true' : 'false' }} }" x-cloak>
+<div class="theme-wrapper" id="top" x-data="{ showShare: false, showClose: false, showTask: {{ old('assign') !== null ? 'true' : 'false' }} }" x-cloak>
 
     {{-- Floating Timer --}}
     <div class="thm-timer" id="timer"><span id="duration">00:00:00</span></div>
@@ -31,9 +33,17 @@
 
         <div class="flex flex-wrap items-center gap-2">
             @if($canClose)
-                <a href="{{ url(request()->segment(1).'/themes/'.$theme->id.'/close') }}" class="thm-btn thm-btn-danger thm-btn-sm">
+                <button type="button" class="thm-btn thm-btn-danger thm-btn-sm" @click="showClose = true">
                     <i class="fas fa-lock"></i> Abschließen
-                </a>
+                </button>
+            @endif
+            @if($canReopen)
+                <form method="post" action="{{ route('themes.reopen', ['groupname' => request()->segment(1), 'theme' => $theme->id]) }}">
+                    @csrf
+                    <button type="submit" class="thm-btn thm-btn-success thm-btn-sm">
+                        <i class="fas fa-lock-open"></i> Wieder öffnen
+                    </button>
+                </form>
             @endif
 
             {{-- Aktionen-Dropdown --}}
@@ -385,6 +395,29 @@
             @endif
         </div>
     </div>
+
+    {{-- Modal: Abschließen bestätigen --}}
+    @if($canClose)
+        <div class="thm-modal-backdrop" x-show="showClose" x-transition.opacity @keydown.escape.window="showClose = false" style="display:none;">
+            <div class="thm-modal" @click.outside="showClose = false" role="dialog" aria-modal="true" aria-labelledby="thema-abschliessen-titel">
+                <div class="thm-modal-header">
+                    <h3 class="thm-modal-title" id="thema-abschliessen-titel">Thema abschließen?</h3>
+                    <button type="button" class="thm-modal-close" @click="showClose = false" aria-label="Schließen">&times;</button>
+                </div>
+                <form method="post" action="{{ route('themes.close', ['groupname' => request()->segment(1), 'theme' => $theme->id]) }}">
+                    @csrf
+                    <div class="thm-modal-body space-y-2 text-sm text-gray-700">
+                        <p>„<strong>{{ $theme->theme }}</strong>“ wird geschlossen und verschwindet aus der Themenliste. Danach können keine Protokolle mehr ergänzt werden.</p>
+                        <p class="text-gray-500">Versehentlich geschlossene Themen lassen sich über „Wieder öffnen“ zurückholen.</p>
+                    </div>
+                    <div class="thm-modal-footer flex justify-end gap-2">
+                        <button type="button" class="thm-btn thm-btn-secondary" @click="showClose = false">Abbrechen</button>
+                        <button type="submit" class="thm-btn thm-btn-danger"><i class="fas fa-lock"></i> Ja, abschließen</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 
     {{-- Modal: Aufgabe erstellen --}}
     <div class="thm-modal-backdrop" x-show="showTask" x-transition.opacity @keydown.escape.window="showTask = false" style="display:none;">

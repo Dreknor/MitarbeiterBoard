@@ -10,6 +10,7 @@ use App\Models\Protocol;
 use App\Models\Theme;
 use App\Notifications\ProtokollErstellt;
 use App\Services\Meetings\MeetingService;
+use App\Services\Themes\ThemeAbschlussService;
 use App\Services\Tasks\ThemeTaskService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -214,6 +215,25 @@ class MeetingThemeController extends Controller
                 && ($user->can('manage', $meeting) || (int) $theme->creator_id === (int) $user->id),
             'umfragen'     => app(\App\Services\Umfragen\UmfrageService::class)->fuerThema($theme, $user),
             'darfUmfrageAnlegen' => $user->can('create', [\App\Models\Umfragen\Umfrage::class, $theme]),
+            'canReopen'    => app(ThemeAbschlussService::class)->darfImMeetingWiederOeffnen($user, $meeting, $theme),
+        ]);
+    }
+
+    /**
+     * Abgeschlossenes Thema wieder öffnen (z. B. nach versehentlichem Abschließen beim Protokollieren).
+     */
+    public function reopen(Meeting $meeting, Theme $theme): RedirectResponse
+    {
+        $this->authorize('viewTheme', [$meeting, $theme]);
+
+        $abschluss = app(ThemeAbschlussService::class);
+        abort_unless($abschluss->darfImMeetingWiederOeffnen(auth()->user(), $meeting, $theme), 403);
+
+        $abschluss->wiederOeffnen($theme, auth()->user());
+
+        return redirect()->route('meetings.themes.show', [$meeting, $theme])->with([
+            'type'    => 'success',
+            'Meldung' => 'Thema wurde wieder geöffnet.',
         ]);
     }
 
@@ -245,12 +265,7 @@ class MeetingThemeController extends Controller
         }
 
         if ((int) $request->input('completed') === 1) {
-            $theme->update(['completed' => 1]);
-            Protocol::create([
-                'creator_id' => $user->id,
-                'theme_id'   => $theme->id,
-                'protocol'   => 'Thema geschlossen',
-            ]);
+            app(ThemeAbschlussService::class)->abschliessen($theme, $user);
         }
 
         return redirect()->route('meetings.themes.show', [$meeting, $theme])->with([

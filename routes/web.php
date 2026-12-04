@@ -790,6 +790,7 @@ Route::group([
                     Route::put('{meeting}/agenda/{theme}/protocols/{protocol}', [\App\Http\Controllers\Meetings\MeetingThemeController::class, 'updateProtocol'])->name('meetings.themes.protocols.update');
                     Route::post('{meeting}/agenda/{theme}/tasks', [\App\Http\Controllers\Meetings\MeetingThemeController::class, 'storeTask'])->name('meetings.themes.tasks.store');
                     Route::put('{meeting}/agenda/{theme}', [\App\Http\Controllers\Meetings\MeetingThemeController::class, 'update'])->name('meetings.themes.update');
+                    Route::post('{meeting}/agenda/{theme}/reopen', [\App\Http\Controllers\Meetings\MeetingThemeController::class, 'reopen'])->name('meetings.themes.reopen');
 
                     Route::post('{meeting}/presence', [\App\Http\Controllers\Meetings\MeetingPresenceController::class, 'store'])->name('meetings.presence.store');
                     Route::post('{meeting}/presence/guests', [\App\Http\Controllers\Meetings\MeetingPresenceController::class, 'addGuest'])->name('meetings.presence.guests.store');
@@ -847,7 +848,8 @@ Route::group([
                 Route::get('{groupname}/view/{viewType}', [ThemeController::class, 'setView']);
                 Route::get('{groupname}/archive/{month?}', [ThemeController::class, 'archive']);
                 Route::get('unarchiv/{theme}', [ThemeController::class, 'unArchive'])->middleware('permission:unarchive theme');
-                Route::get('{groupname}/themes/{theme}/close', [ThemeController::class, 'closeTheme']);
+                Route::post('{groupname}/themes/{theme}/close', [ThemeController::class, 'closeTheme'])->name('themes.close');
+                Route::post('{groupname}/themes/{theme}/reopen', [ThemeController::class, 'reopen'])->name('themes.reopen');
                 Route::get('{groupname}/themes/{theme}/activate', [ThemeController::class, 'activate']);
                 // Datei eines Themas archivieren (Soft-Löschen) + Protokollvermerk
                 Route::delete('{groupname}/themes/{theme}/files/{media}', [ThemeController::class, 'archiveFile'])->name('themes.files.archive');

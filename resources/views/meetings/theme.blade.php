@@ -5,7 +5,7 @@
 @endpush
 
 @php
-    $systemTexts = ['Thema geschlossen', 'Thema aktiviert', 'Thema in Themenspeicher verschoben', 'Thema geändert', 'Informationen geändert', 'Typ geändert'];
+    $systemTexts = ['Thema geschlossen', 'Thema wieder geöffnet', 'Thema wieder aktiviert', 'Thema aktiviert', 'Thema in Themenspeicher verschoben', 'Thema geändert', 'Informationen geändert', 'Typ geändert'];
     $themeFiles  = $theme->getMedia()->reject(fn ($m) => $m->getCustomProperty('archiviert'))->sortBy('name');
 @endphp
 
@@ -56,6 +56,12 @@
                         <span class="mtg-badge mtg-badge-gray"><i class="far fa-clock"></i> {{ $theme->duration }} min</span>
                         @if($theme->completed)
                             <span class="mtg-badge mtg-badge-gray"><i class="fas fa-lock"></i> abgeschlossen</span>
+                            @if($canReopen)
+                                <form method="post" action="{{ route('meetings.themes.reopen', [$meeting, $theme]) }}" class="inline">
+                                    @csrf
+                                    <button type="submit" class="mtg-btn mtg-btn-secondary mtg-btn-sm"><i class="fas fa-lock-open"></i> Wieder öffnen</button>
+                                </form>
+                            @endif
                         @endif
                     </div>
                     <div class="flex items-start justify-between gap-3">
@@ -95,7 +101,8 @@
                     <div class="mtg-card-head">
                         <h2 class="mtg-card-title"><i class="fas fa-pen-nib"></i> Protokollieren</h2>
                     </div>
-                    <form action="{{ route('meetings.themes.protocols.store', [$meeting, $theme]) }}" method="POST" enctype="multipart/form-data" class="p-5 space-y-3">
+                    <form action="{{ route('meetings.themes.protocols.store', [$meeting, $theme]) }}" method="POST" enctype="multipart/form-data" class="p-5 space-y-3"
+                          @submit="if ($el.querySelector('[name=completed]')?.checked && ! confirm('Thema wirklich abschließen? Es verschwindet danach aus der Themenliste.')) $event.preventDefault()">
                         @csrf
                         <textarea name="protocol" id="protocol_new" class="mtg-textarea mtg-editor" rows="6">{{ old('protocol') }}</textarea>
                         @error('protocol')<p class="text-sm text-red-600">{{ $message }}</p>@enderror

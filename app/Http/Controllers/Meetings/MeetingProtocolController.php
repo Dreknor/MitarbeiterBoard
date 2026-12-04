@@ -62,7 +62,7 @@ class MeetingProtocolController extends Controller
 
         $meeting->load(['group', 'creator', 'meetingTasks.user', 'themes' => fn ($q) => $q->with(['type', 'protocols.ersteller', 'tasks'])]);
 
-        $systemTexts = ['Thema aktiviert', 'Thema in Themenspeicher verschoben', 'Thema geändert', 'Informationen geändert', 'Typ geändert'];
+        $systemTexts = ['Thema aktiviert', 'Thema wieder geöffnet', 'Thema wieder aktiviert', 'Thema in Themenspeicher verschoben', 'Thema geändert', 'Informationen geändert', 'Typ geändert'];
 
         $themes = $meeting->themes
             ->sortByDesc('priority')

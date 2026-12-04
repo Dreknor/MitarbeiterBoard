@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Themes\ThemeAbschlussService;
 use App\Http\Requests\ProtocolRequest;
 use App\Mail\newTaskMail;
 use App\Models\Group;
@@ -88,16 +89,7 @@ class ProtocolController extends Controller
         $protocol->dateienAnhaengen($request->file('files'));
 
         if ($request->completed == 1) {
-            $protocol->theme->update([
-                'completed' => 1,
-            ]);
-
-            $protocol = new Protocol([
-                'creator_id' => auth()->id(),
-                'theme_id'   => $protocol->theme->id,
-                'protocol'   => 'Thema geschlossen',
-            ]);
-            $protocol->save();
+            app(ThemeAbschlussService::class)->abschliessen($protocol->theme, auth()->user());
 
             return redirect(url($groupname.'/themes'))->with([
                 'type'  => 'success',
@@ -147,16 +139,7 @@ class ProtocolController extends Controller
         $protocol->dateienAnhaengen($request->file('files'));
 
         if ($request->completed == 1) {
-            $theme->update([
-                'completed' => 1,
-            ]);
-
-            $protocol = new Protocol([
-                'creator_id' => auth()->id(),
-                'theme_id'   => $theme->id,
-                'protocol'   => 'Thema geschlossen',
-            ]);
-            $protocol->save();
+            app(ThemeAbschlussService::class)->abschliessen($theme, auth()->user());
 
             return redirect(url($theme->group->name.'/themes'))->with([
                 'type'  => 'success',
