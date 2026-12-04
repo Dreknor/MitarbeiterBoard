@@ -526,6 +526,22 @@ final class ErkennerVorgaben
         return ['seiten' => (int) ($struktur['seiten'] ?? 1), 'bausteine' => $liste];
     }
 
+    /** Befund-Kategorien des Gutachters (Auswertung im Gutachter-Log). */
+    public const BEFUND_KATEGORIEN = [
+        'fehlt' => 'Inhalt fehlt (Aufgabe, Zeile, Spalte, Wert, Beispiel)',
+        'abschreibfehler' => 'Falsch abgeschrieben (Zahl, Einheit, Bruch, Wort, Bildname)',
+        'zuordnung' => 'Falsche Zuordnung oder Reihenfolge',
+        'form' => 'Ungünstige Form (Tabelle statt Reihe, Typ, Lücken, Hilfszeilen)',
+        'erfunden' => 'Erfunden oder überflüssig (Lösung, Kommentar, Lehrkraft-Teil)',
+        'sonstiges' => 'Sonstiges',
+    ];
+
+    /** Kurze Kennung eines Prompts – zeigt im Gutachter-Log, mit welcher Prompt-Fassung erkannt wurde. */
+    public static function promptVersion(string $prompt): string
+    {
+        return substr(sha1($prompt), 0, 12);
+    }
+
     /** Antwortschema des Gutachters: Befunde + vollständige (ggf. korrigierte) Bausteinliste. */
     public static function gutachtenSchema(bool $grenzen = true): array
     {
@@ -542,6 +558,7 @@ final class ErkennerVorgaben
                     'required' => ['schwere', 'text'],
                     'properties' => [
                         'schwere' => ['type' => 'string', 'enum' => ['kritisch', 'wichtig', 'klein']],
+                        'kategorie' => ['type' => 'string', 'enum' => array_keys(self::BEFUND_KATEGORIEN)],
                         'text' => ['type' => 'string', 'description' => 'Kurzer Befund auf Deutsch für die Lehrkraft: was falsch war und was korrigiert wurde'],
                     ],
                 ]],
@@ -567,7 +584,11 @@ final class ErkennerVorgaben
             $nurBestaetigung = preg_match('/\b(stimmt|korrekt|richtig übernommen|unverändert|zulässig|in ordnung)\b/iu', $text)
                 && ! preg_match('/\b(fehlt|fehlte|falsch|ergänzt|korrigiert|jetzt|entfernt|ersetzt)\b/iu', $text);
             if ($text !== '' && ! $nurBestaetigung) {
-                $befunde[] = ['schwere' => in_array($b['schwere'] ?? '', ['kritisch', 'wichtig', 'klein'], true) ? $b['schwere'] : 'klein', 'text' => mb_substr($text, 0, 400)];
+                $befunde[] = [
+                    'schwere' => in_array($b['schwere'] ?? '', ['kritisch', 'wichtig', 'klein'], true) ? $b['schwere'] : 'klein',
+                    'kategorie' => isset(self::BEFUND_KATEGORIEN[$b['kategorie'] ?? '']) ? $b['kategorie'] : 'sonstiges',
+                    'text' => mb_substr($text, 0, 400),
+                ];
             }
         }
         if (empty($roh['geaendert']) || empty($roh['bausteine'])) {
@@ -594,7 +615,8 @@ Vergleiche die Bausteine Zeile für Zeile mit dem Original und prüfe:
 Antwort:
 - befunde: NUR echte Fehler (nie „stimmt“, „ist korrekt“, „unverändert“), jeder als kurzer deutscher Satz für die Lehrkraft (was war falsch, was ist jetzt richtig), schwere = kritisch (Aufgabe so nicht lösbar oder falsch), wichtig (erschwert die Arbeit deutlich), klein (Schönheitsfehler). Keine Befunde für Dinge, die stimmen. Keine Befunde über Layout, Schriftgröße oder Seitenumbrüche – die entstehen später automatisch aus dem Sehprofil.
 - geaendert = true und bausteine = die VOLLSTÄNDIGE korrigierte Liste (alle Bausteine, auch die unveränderten, im selben Format wie die Vorlage), wenn du etwas korrigierst. Ist alles richtig: geaendert = false, befunde = [] und bausteine = die Vorlage unverändert.
-- Format: antworte NUR mit einem JSON-Objekt {"befunde": [{"schwere": "kritisch|wichtig|klein", "text": "…"}], "geaendert": true|false, "seiten": n, "bausteine": [ … ]} – ohne Text davor oder danach. Die Bausteine haben dieselben Felder wie in der Vorlage (typ, text, nummer, inhalt mit {"typ":"text","text":…}/{"typ":"luecke","laenge":n}, zeilen, kopfzeile, eintraege, spalten, optionen, frage, reihen, anzahl, hoehe, beschreibung, seite, box, titel, teil_von_aufgabe).
+- kategorie je Befund: fehlt (Inhalt fehlte), abschreibfehler (Zahl, Einheit, Bruch, Wort, Bildname falsch), zuordnung (falsche Aufgabe oder Reihenfolge), form (ungünstiger Bausteintyp: Tabelle statt Reihe, fehlende Lücken/Hilfszeilen, Anweisung statt Text …), erfunden (Lösung, Kommentar, nicht vorhandener Text), sonstiges.
+- Format: antworte NUR mit einem JSON-Objekt {"befunde": [{"schwere": "kritisch|wichtig|klein", "kategorie": "fehlt|abschreibfehler|zuordnung|form|erfunden|sonstiges", "text": "…"}], "geaendert": true|false, "seiten": n, "bausteine": [ … ]} – ohne Text davor oder danach. Die Bausteine haben dieselben Felder wie in der Vorlage (typ, text, nummer, inhalt mit {"typ":"text","text":…}/{"typ":"luecke","laenge":n}, zeilen, kopfzeile, eintraege, spalten, optionen, frage, reihen, anzahl, hoehe, beschreibung, seite, box, titel, teil_von_aufgabe).
 - Ändere nur, was nachweislich vom Original abweicht oder den Regeln widerspricht. Nichts kürzen, nichts zusammenfassen, Aufgaben nicht lösen. Bild-Bausteine mit seite und box beibehalten (Box nur korrigieren, wenn sie offensichtlich daneben liegt).
 
 Die Erfassungsregeln der ersten KI (gelten auch für deine Korrektur):

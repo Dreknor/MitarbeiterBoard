@@ -74,6 +74,6 @@ class FakeErkenner implements AbErkenner, AbGutachter
         }
         [$korrigiert, $befunde, $verworfen] = ErkennerVorgaben::gutachtenAuswerten($this->gutachten ?? ['befunde' => [], 'geaendert' => false], $struktur);
 
-        return new AbGutachten($korrigiert, $befunde, 1.5, 'fake-gutachter', $verworfen);
+        return new AbGutachten($korrigiert, $befunde, 1.5, 'fake-gutachter', $verworfen, 'fake');
     }
 }

@@ -185,6 +185,7 @@ class Kernel extends ConsoleKernel
             $service->offeneEntwuerfeMelden();
             $service->verwaisteAbbildungenBereinigen();
             \App\Services\Arbeitsblaetter\Ki\KiProtokoll::bereinigen();
+            \App\Models\Arbeitsblaetter\AbGutachtenLog::bereinigen();
         })->dailyAt('03:25')->name('arbeitsblaetter-aufraeumen')->withoutOverlapping();
 
         // Arbeitspaket 4.1: Prüfengine für Zeiterfassung, Dienstpläne & Vertragsänderungen (täglich um 03:00)

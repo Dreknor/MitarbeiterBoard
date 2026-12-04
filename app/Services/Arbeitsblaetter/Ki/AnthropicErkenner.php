@@ -187,7 +187,8 @@ class AnthropicErkenner implements AbErkenner, AbGutachter
         }
         [$korrigiert, $befunde, $verworfen] = ErkennerVorgaben::gutachtenAuswerten($roh, $struktur);
 
-        return new AbGutachten($korrigiert, $befunde, $kosten, (string) ($daten['model'] ?? $modell), $verworfen);
+        return new AbGutachten($korrigiert, $befunde, $kosten, (string) ($daten['model'] ?? $modell), $verworfen,
+            ErkennerVorgaben::promptVersion(ErkennerVorgaben::GUTACHTER_PROMPT));
     }
 
     /** Kosten in Cent aus den Token (Eingabe inkl. Cache, Ausgabe). */

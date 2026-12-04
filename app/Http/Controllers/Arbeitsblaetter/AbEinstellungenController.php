@@ -57,12 +57,30 @@ class AbEinstellungenController extends Controller
                 ->mapWithKeys(fn ($s) => [\App\Support\AbProfil::SCHRIFTEN[$s] => ! \App\Services\Arbeitsblaetter\AbSatzService::nutztErsatz($s)])->all(),
             'schriftenOrdner' => app(\App\Services\Arbeitsblaetter\AbSchriftenService::class)->zielOrdner(),
             'protokoll' => \App\Models\Arbeitsblaetter\AbKiProtokoll::with('blatt:id,titel')->latest('id')->limit(15)->get(),
+            'gutachten' => $this->gutachtenUebersicht(),
             'statistik' => [
                 'blaetter' => AngepasstesBlatt::count(),
                 'zur_pruefung' => AngepasstesBlatt::where('status', AngepasstesBlatt::ZU_PRUEFEN)->count(),
                 'fehler' => AngepasstesBlatt::where('status', AngepasstesBlatt::FEHLER)->count(),
             ],
         ]);
+    }
+
+    /** Gutachter-Log der letzten 30 Tage: Ergebnis und Befunde je Kategorie (Details: arbeitsblaetter:gutachten-auswerten). */
+    private function gutachtenUebersicht(): array
+    {
+        $eintraege = \App\Models\Arbeitsblaetter\AbGutachtenLog::where('created_at', '>=', now()->subDays(30))->get(['ergebnis', 'befunde', 'kosten_cent']);
+        $befunde = $eintraege->flatMap(fn ($e) => $e->befunde ?? []);
+
+        return [
+            'anzahl' => $eintraege->count(),
+            'korrigiert' => $eintraege->where('ergebnis', \App\Models\Arbeitsblaetter\AbGutachtenLog::KORRIGIERT)->count(),
+            'fehler' => $eintraege->where('ergebnis', \App\Models\Arbeitsblaetter\AbGutachtenLog::FEHLER)->count(),
+            'kosten_euro' => round($eintraege->sum('kosten_cent') / 100, 2),
+            'kategorien' => collect(\App\Services\Arbeitsblaetter\Ki\ErkennerVorgaben::BEFUND_KATEGORIEN)
+                ->map(fn ($label, $k) => ['label' => $label, 'anzahl' => $befunde->where('kategorie', $k)->count(), 'kritisch' => $befunde->where('kategorie', $k)->where('schwere', 'kritisch')->count()])
+                ->filter(fn ($k) => $k['anzahl'] > 0)->sortByDesc('anzahl')->values()->all(),
+        ];
     }
 
     public function update(Request $request)

@@ -157,6 +157,24 @@
             </div>
             <div class="ab-card">
                 <div class="ab-card-body text-sm">
+                    <h2 class="ab-card-title mb-2"><i class="fas fa-user-check"></i> KI-Gutachter (30 Tage)</h2>
+                    @if($gutachten['anzahl'])
+                        <p>{{ $gutachten['anzahl'] }} Blätter begutachtet, {{ $gutachten['korrigiert'] }} korrigiert{{ $gutachten['fehler'] ? ', '.$gutachten['fehler'].' ohne Ergebnis' : '' }} · {{ number_format($gutachten['kosten_euro'], 2, ',', '.') }} €</p>
+                        @if($gutachten['kategorien'])
+                            <ul class="mt-2 grid gap-1">
+                                @foreach($gutachten['kategorien'] as $k)
+                                    <li class="flex justify-between gap-2"><span>{{ $k['label'] }}</span><span class="font-semibold whitespace-nowrap">{{ $k['anzahl'] }}{{ $k['kritisch'] ? ' ('.$k['kritisch'].' kritisch)' : '' }}</span></li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    @else
+                        <p class="text-slate-500">Noch keine Begutachtungen.</p>
+                    @endif
+                    <p class="ab-hint mt-2">Auswertung und Export für die Weiterentwicklung auf dem Server: <code>php artisan arbeitsblaetter:gutachten-auswerten --tage=90 --export=gutachten.jsonl</code></p>
+                </div>
+            </div>
+            <div class="ab-card">
+                <div class="ab-card-body text-sm">
                     <h2 class="ab-card-title mb-2"><i class="fas fa-layer-group"></i> Bibliothek</h2>
                     <p>{{ $statistik['blaetter'] }} Blätter, davon {{ $statistik['zur_pruefung'] }} zur Prüfung und {{ $statistik['fehler'] }} mit Fehler.</p>
                 </div>

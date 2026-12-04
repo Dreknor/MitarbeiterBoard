@@ -14,6 +14,7 @@ class AbGutachten
         public readonly float $kostenCent,
         public readonly string $modell,
         public readonly bool $korrekturVerworfen = false,
+        public readonly ?string $prompt = null,
     ) {
     }
 

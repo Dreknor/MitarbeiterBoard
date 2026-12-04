@@ -175,12 +175,16 @@ class AbBlattErkennen implements ShouldQueue
         }
 
         $service->erkennungHinweis($blatt, 'Erkannt – ein KI-Gutachter prüft das Ergebnis gegen das Original …');
+        $start = microtime(true);
         try {
             $g = $gutachter->gutachten($service->seitenFuerErkennung($blatt), $erkennung->struktur, $blatt->textebene);
         } catch (AbErkennungFehler $e) {
+            $this->gutachtenProtokollieren($blatt, $erkennung, null, $start, $e->getMessage());
+
             return new AbErkennung($erkennung->struktur, $erkennung->seiten, $erkennung->kostenCent, $erkennung->anbieter, $erkennung->modell,
                 array_merge($erkennung->hinweise, ['Der KI-Gutachter konnte das Ergebnis nicht prüfen ('.$e->getMessage().') – bitte selbst gegen das Original prüfen.']));
         }
+        $this->gutachtenProtokollieren($blatt, $erkennung, $g, $start);
 
         return new AbErkennung(
             $g->struktur ?? $erkennung->struktur,
@@ -190,6 +194,46 @@ class AbBlattErkennen implements ShouldQueue
             $erkennung->modell,
             array_values(array_unique(array_merge($g->hinweise(), $erkennung->hinweise))),
         );
+    }
+
+    /**
+     * Gutachter-Log für die Weiterentwicklung (ab_gutachten_log): Befunde, Struktur vor/nach, Modelle, Prompt-Versionen.
+     * Ein Fehler beim Schreiben hält die Erkennung nie auf.
+     */
+    private function gutachtenProtokollieren(AngepasstesBlatt $blatt, AbErkennung $erkennung, ?\App\Services\Arbeitsblaetter\Ki\AbGutachten $g, float $start, ?string $fehler = null): void
+    {
+        try {
+            $befunde = $g?->befunde ?? [];
+            $zaehlen = fn (string $schwere) => count(array_filter($befunde, fn ($b) => $b['schwere'] === $schwere));
+            \App\Models\Arbeitsblaetter\AbGutachtenLog::create([
+                'blatt_id' => $blatt->id,
+                'anbieter' => $erkennung->anbieter,
+                'erkennung_modell' => mb_substr($erkennung->modell, 0, 100),
+                'gutachter_modell' => $g ? mb_substr($g->modell, 0, 100) : null,
+                'erkennung_prompt' => ErkennerVorgaben::promptVersion(ErkennerVorgaben::PROMPT),
+                'gutachter_prompt' => $g?->prompt,
+                'seiten' => max(1, (int) ($blatt->ki_seiten ?: $erkennung->seiten)),
+                'ergebnis' => match (true) {
+                    $g === null => \App\Models\Arbeitsblaetter\AbGutachtenLog::FEHLER,
+                    $g->struktur !== null => \App\Models\Arbeitsblaetter\AbGutachtenLog::KORRIGIERT,
+                    $g->korrekturVerworfen => \App\Models\Arbeitsblaetter\AbGutachtenLog::VERWORFEN,
+                    default => \App\Models\Arbeitsblaetter\AbGutachtenLog::OK,
+                },
+                'befunde_kritisch' => $zaehlen('kritisch'),
+                'befunde_wichtig' => $zaehlen('wichtig'),
+                'befunde_klein' => $zaehlen('klein'),
+                'befunde' => $befunde,
+                'bausteine_vorher' => AbStruktur::anzahl($erkennung->struktur['bausteine'] ?? []),
+                'bausteine_nachher' => $g?->struktur ? AbStruktur::anzahl($g->struktur['bausteine']) : null,
+                'struktur_vorher' => $erkennung->struktur,
+                'struktur_nachher' => $g?->struktur,
+                'kosten_cent' => $g?->kostenCent ?? 0,
+                'dauer_ms' => (int) round((microtime(true) - $start) * 1000),
+                'fehler' => $fehler ? mb_substr($fehler, 0, 1000) : null,
+            ]);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Gutachter-Log konnte nicht geschrieben werden', ['blatt' => $blatt->id, 'fehler' => $e->getMessage()]);
+        }
     }
 
     /** Läuft der Auftrag ohne Queue-Worker (QUEUE_CONNECTION=sync bzw. dispatchSync)? */

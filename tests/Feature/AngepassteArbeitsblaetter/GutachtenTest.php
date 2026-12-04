@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\AngepassteArbeitsblaetter;
 
+use App\Models\Arbeitsblaetter\AbGutachtenLog;
 use App\Models\Arbeitsblaetter\AbKiVerbrauch;
 use App\Models\Arbeitsblaetter\AngepasstesBlatt;
 use App\Services\Arbeitsblaetter\AbSatzService;
@@ -48,7 +49,7 @@ class GutachtenTest extends TestCase
         ]];
         $this->erkenner->gutachten = [
             'befunde' => [
-                ['schwere' => 'kritisch', 'text' => 'Das Bild zeigt einen Zug, keinen Bus – korrigiert.'],
+                ['schwere' => 'kritisch', 'kategorie' => 'abschreibfehler', 'text' => 'Das Bild zeigt einen Zug, keinen Bus – korrigiert.'],
                 ['schwere' => 'klein', 'text' => 'Die Überschrift stimmt.'],
             ],
             'geaendert' => true,
@@ -129,6 +130,63 @@ class GutachtenTest extends TestCase
             return $r['model'] === 'claude-sonnet-5-5' && str_contains($r['system'], 'unabhängige Gutachterin')
                 && str_contains($text, '"typ":"reihe"') && collect($r['messages'][0]['content'])->contains('type', 'image');
         });
+    }
+
+    public function test_gutachter_log_fuer_die_weiterentwicklung(): void
+    {
+        $this->erkenner->gutachten = [
+            'befunde' => [
+                ['schwere' => 'kritisch', 'kategorie' => 'fehlt', 'text' => 'Spalte „umwandeln in“ fehlte – ergänzt.'],
+                ['schwere' => 'wichtig', 'kategorie' => 'gibtsnicht', 'text' => 'Kasten stand vor der Aufgabe – verschoben.'],
+            ],
+            'geaendert' => true,
+            'bausteine' => [
+                ['typ' => 'ueberschrift', 'text' => 'Brüche'],
+                ['typ' => 'anweisung', 'text' => 'Ergänze die fehlenden Zahlen.'],
+                ['typ' => 'aufgabe', 'nummer' => '1', 'inhalt' => [['typ' => 'text', 'text' => '3/4 = '], ['typ' => 'luecke', 'laenge' => 4], ['typ' => 'text', 'text' => '/8']]],
+                ['typ' => 'tabelle', 'zeilen' => [['Start', 'umwandeln in'], ['4 t 250 kg', 'kg']], 'kopfzeile' => true],
+            ],
+        ];
+        $blatt = $this->hochladen();
+
+        $log = AbGutachtenLog::sole();
+        $this->assertSame($blatt->id, $log->blatt_id);
+        $this->assertSame(AbGutachtenLog::KORRIGIERT, $log->ergebnis);
+        $this->assertSame(1, (int) $log->befunde_kritisch);
+        $this->assertSame(['fehlt', 'sonstiges'], array_column($log->befunde, 'kategorie'), 'unbekannte Kategorie → sonstiges');
+        $this->assertSame('fake-1', $log->erkennung_modell);
+        $this->assertSame('fake-gutachter', $log->gutachter_modell);
+        $this->assertSame(ErkennerVorgaben::promptVersion(ErkennerVorgaben::PROMPT), $log->erkennung_prompt);
+        $this->assertNotEmpty($log->struktur_vorher['bausteine']);
+        $this->assertSame('tabelle', $log->struktur_nachher['bausteine'][3]['typ']);
+        $this->assertEquals(1.5, $log->kosten_cent);
+
+        // Fehlschlag wird ebenfalls festgehalten
+        AngepasstesBlatt::query()->forceDelete();
+        $this->erkenner->gutachtenFehler = new AbErkennungFehler('Die KI ist überlastet (HTTP 529).', true, 529);
+        $this->hochladen();
+        $fehler = AbGutachtenLog::latest('id')->first();
+        $this->assertSame(AbGutachtenLog::FEHLER, $fehler->ergebnis);
+        $this->assertStringContainsString('HTTP 529', $fehler->fehler);
+
+        // Auswertung + Export
+        $pfad = storage_path('app/temp/gutachten-test.jsonl');
+        @mkdir(dirname($pfad), 0755, true);
+        $this->artisan('arbeitsblaetter:gutachten-auswerten', ['--export' => $pfad])
+            ->expectsOutputToContain('2 Begutachtungen')
+            ->expectsOutputToContain('Inhalt fehlt')
+            ->assertSuccessful();
+        $zeilen = array_map('json_decode', file($pfad, FILE_IGNORE_NEW_LINES));
+        $this->assertCount(2, $zeilen);
+        $this->assertSame('korrigiert', $zeilen[0]->ergebnis);
+        $this->assertObjectHasProperty('struktur_vorher', $zeilen[0]);
+        @unlink($pfad);
+
+        // Übersicht in den Einstellungen und Aufbewahrung
+        $this->actingAs($this->lehrkraft(['create adapted worksheets', 'edit settings']));
+        $this->get(route('arbeitsblaetter.einstellungen'))->assertOk()->assertSee('KI-Gutachter (30 Tage)')->assertSee('2 Blätter begutachtet, 1 korrigiert', false);
+        AbGutachtenLog::query()->update(['created_at' => now()->subDays(400)]);
+        $this->assertSame(2, AbGutachtenLog::bereinigen());
     }
 
     public function test_heftrand_vergroessert_den_linken_rand(): void

@@ -23,6 +23,8 @@ return [
         // KI-Gutachter nach der Erkennung (Einstellung „ab_ki_gutachten“): leer = Nachfrage-Modell
         'gutachten_modell' => env('AB_KI_GUTACHTEN_MODELL', ''),
         'gutachten_aufwand' => env('AB_KI_GUTACHTEN_AUFWAND', 'medium'),
+        // Gutachter-Log für die Weiterentwicklung (ab_gutachten_log): Aufbewahrung in Tagen
+        'gutachten_log_tage' => (int) env('AB_KI_GUTACHTEN_LOG_TAGE', 365),
         'schluessel' => env('AB_KI_SCHLUESSEL', ''),
         // Sekunden je KI-Anfrage. Danach versucht Gemini das Ersatzmodell bzw. der Auftrag wiederholt.
         'timeout' => (int) env('AB_KI_TIMEOUT', 120),
