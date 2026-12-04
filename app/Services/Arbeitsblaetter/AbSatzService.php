@@ -284,6 +284,70 @@ class AbSatzService
         return preg_replace('/(\x{00A0}(?:'.self::EINHEITEN.'))[ \t]+(?=\d[\d.,\/]*\x{00A0}(?:'.self::EINHEITEN.')(?![\p{L}\d]))/u', "$1\u{00A0}", $text) ?? $text;
     }
 
+    /**
+     * Rechenfeld mit `im_raster`: Vorgabe Kästchen für Kästchen ins Gitter legen – je Zeile der Vorgabe eine
+     * Kästchenreihe, jedes Zeichen ein Kästchen, Leerraum ein leeres Kästchen, eine Lücke so viele Eintragsfelder
+     * wie ihre Länge (eine Ziffer je Kästchen, damit Einer, Zehner, Hunderter untereinander stehen).
+     * Eine Zeile, die nicht passt, verliert erst ihre Leerkästchen und wird dann umbrochen.
+     *
+     * @return list<list<array{z: ?string, feld: bool}>> Reihen mit Zellen (z = Zeichen, feld = Eintragsfeld)
+     */
+    public static function rasterZeilen(array $inhalt, int $spalten): array
+    {
+        $spalten = max(1, $spalten);
+        $zeilen = [[]];
+        foreach ($inhalt as $s) {
+            if (($s['typ'] ?? '') === 'luecke') {
+                $n = max(1, min($spalten, (int) ($s['laenge'] ?? 3)));
+                for ($i = 0; $i < $n; $i++) {
+                    $zeilen[count($zeilen) - 1][] = ['z' => null, 'feld' => true];
+                }
+
+                continue;
+            }
+            foreach (explode("\n", str_replace(["\r\n", "\r"], "\n", (string) ($s['text'] ?? ''))) as $i => $teil) {
+                if ($i > 0) {
+                    $zeilen[] = [];
+                }
+                foreach (mb_str_split($teil) as $zeichen) {
+                    $aktuell = &$zeilen[count($zeilen) - 1];
+                    if (preg_match('/^\s$/u', $zeichen)) {
+                        // Leerraum: höchstens ein leeres Kästchen, nie am Zeilenanfang
+                        $letzte = $aktuell ? $aktuell[count($aktuell) - 1] : null;
+                        if ($letzte && ($letzte['z'] !== null || $letzte['feld'])) {
+                            $aktuell[] = ['z' => null, 'feld' => false];
+                        }
+                    } else {
+                        $aktuell[] = ['z' => $zeichen, 'feld' => false];
+                    }
+                    unset($aktuell);
+                }
+            }
+        }
+
+        $reihen = [];
+        foreach ($zeilen as $zeile) {
+            while ($zeile && ! $zeile[count($zeile) - 1]['feld'] && $zeile[count($zeile) - 1]['z'] === null) {
+                array_pop($zeile);
+            }
+            if (count($zeile) > $spalten) {
+                $zeile = array_values(array_filter($zeile, fn ($c) => $c['feld'] || $c['z'] !== null));
+            }
+            if ($zeile && count($zeile) < $spalten) {
+                array_unshift($zeile, ['z' => null, 'feld' => false]); // ein Kästchen Rand wie im Heft
+            }
+            foreach ($zeile ? array_chunk($zeile, $spalten) : [[]] as $stueck) {
+                $reihen[] = $stueck;
+            }
+        }
+        // Leerzeilen am Ende sind freie Kästchenreihen – die zählt `reihen`
+        while ($reihen && $reihen[count($reihen) - 1] === []) {
+            array_pop($reihen);
+        }
+
+        return $reihen;
+    }
+
     /** Zelle, in der nur eine Einheit steht: Antwortfeld mit vorgedruckter Einheit („___ kg“). */
     public static function nurEinheit(string $zelle): bool
     {
@@ -694,15 +758,22 @@ class AbSatzService
                 break;
 
             case 'rechenfeld':
-                if (! empty($b['inhalt'])) {
+                $imRaster = ! empty($b['im_raster']) && ! empty($b['inhalt']);
+                if (! empty($b['inhalt']) && ! $imRaster) {
                     $ziel->addText(AbStruktur::segmentText($b['inhalt']), $schrift, $einzug);
                 }
+                $rasterInhalt = $imRaster ? self::rasterZeilen($b['inhalt'], $l['raster_spalten']) : [];
                 $raster = $ziel->addTable(['borderSize' => 4, 'borderColor' => $farbe, 'cellMargin' => 0]);
                 $kante = Converter::pointToTwip($l['raster_pt']);
-                for ($r = 0; $r < (int) $b['reihen']; $r++) {
+                $rasterSchrift = array_merge($schrift, ['size' => round($l['raster_pt'] * 0.7, 1)]);
+                for ($r = 0; $r < max((int) $b['reihen'], count($rasterInhalt)); $r++) {
                     $raster->addRow($kante, ['exactHeight' => true, 'cantSplit' => true]);
                     for ($c = 0; $c < $l['raster_spalten']; $c++) {
-                        $raster->addCell($kante);
+                        $zelle = $rasterInhalt[$r][$c] ?? null;
+                        $feld = $raster->addCell($kante, ($zelle['feld'] ?? false) ? ['borderBottomSize' => 18, 'borderBottomColor' => $farbe, 'valign' => 'center'] : ['valign' => 'center']);
+                        if (($zelle['z'] ?? null) !== null) {
+                            $feld->addText($zelle['z'], $rasterSchrift, ['alignment' => 'center', 'spaceAfter' => 0]);
+                        }
                     }
                 }
                 break;

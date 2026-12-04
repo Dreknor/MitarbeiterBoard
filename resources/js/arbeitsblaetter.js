@@ -1162,6 +1162,20 @@ function registerComponents(Alpine) {
 
             segText(b) { return segmenteZuText(b.inhalt); },
 
+            // Rechenfeld „im Gitter“: jedes „_“ ist genau ein Kästchen zum Eintragen (eine Ziffer je Kästchen)
+            rasterText(b) { return (b.inhalt || []).map((s) => (s.typ === 'luecke' ? '_'.repeat(Math.max(1, s.laenge || 1)) : (s.text || ''))).join(''); },
+
+            rasterSetzen(b, text) {
+                b.inhalt = (text || '').split(/(_+)/).filter((t) => t !== '').map((t) => (/^_+$/.test(t) ? { typ: 'luecke', laenge: Math.min(40, t.length) } : { typ: 'text', text: t }));
+                this.geaendert();
+            },
+
+            rasterUmschalten(b, an) {
+                if (an) b.im_raster = true;
+                else delete b.im_raster;
+                this.geaendert();
+            },
+
             reiheText(b) { return (b.eintraege || []).map(reiheZuText).join('\n'); },
 
             reiheSetzen(b, text) {

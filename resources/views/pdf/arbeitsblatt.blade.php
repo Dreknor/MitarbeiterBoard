@@ -349,7 +349,9 @@
                     return max($l['zeilenhoehe_pt'] * 1.2, $zeilenJeZelle * $l['zeilenhoehe_pt']) + $l['groesse'] * 0.6;
                 }, $b['zeilen'] ?? [])),
                 'reihe' => (int) ceil(count($b['eintraege'] ?? []) / $reiheSatz($b)) * ($l['zeilenhoehe_pt'] + $l['groesse'] * 0.5),
-                'rechenfeld' => $rasterReihen($b) * $l['raster_pt'] + ($text !== '' ? $l['zeilenhoehe_pt'] : 0),
+                'rechenfeld' => ! empty($b['im_raster'])
+                    ? max($rasterReihen($b), count(\App\Services\Arbeitsblaetter\AbSatzService::rasterZeilen($b['inhalt'] ?? [], max(4, $l['raster_spalten'] - 2)))) * $l['raster_pt']
+                    : $rasterReihen($b) * $l['raster_pt'] + ($text !== '' ? $l['zeilenhoehe_pt'] : 0),
                 'schreiblinien' => (int) ($b['anzahl'] ?? 3) * ($lineatur($b) === 'grundschule' ? $l['gs_band_pt'] * 5.5 : $l['linienabstand_pt']),
                 'zeichenflaeche' => (int) ($b['hoehe'] ?? 6) * $l['linienabstand_pt'],
                 'bildgruppe' => $bildgruppeHoehe($b),
@@ -511,6 +513,8 @@
         table.ab-reihe { border-collapse: collapse; width: 100%; }
         table.ab-reihe tr { page-break-inside: avoid; }
         table.ab-reihe td { padding: {{ round($l['groesse'] * 0.25) }}pt {{ round($l['groesse'] * 1.0) }}pt {{ round($l['groesse'] * 0.25) }}pt 0; vertical-align: bottom; }
+        /* Eintragsfeld im Gitter (im_raster): eine Ziffer je Kästchen, kräftige Grundlinie zeigt, wohin geschrieben wird */
+        table.ab-raster td.ab-raster-feld { border-bottom-width: {{ max(1.5, round($l['linienstaerke'] * 1.8, 1)) }}pt; }
         table.ab-raster td.ab-ergebnisstrich { border-bottom-width: {{ max(2, round($l['linienstaerke'] * 2.5, 1)) }}pt; }
         table.ab-raster td { text-align: center; vertical-align: middle; font-size: {{ round($l['raster_pt'] * 0.7, 1) }}pt; line-height: 1; {{ $l['invertiert'] ? 'color: #000;' : '' }} }
         .ab-reihe-liste p.ab-reihe-eintrag { margin: 0 0 {{ round($l['groesse'] * 0.5) }}pt; page-break-inside: avoid; }

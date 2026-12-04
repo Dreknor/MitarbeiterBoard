@@ -549,7 +549,8 @@
             // Rechenzeichen vor der letzten Zahl, Einheit in der Einerspalte, Ergebnisstrich; Zahl der Summanden aus dem
             // Text davor (eine Zahl je Zeile)
             $vorgabe = trim(\App\Support\AbStruktur::segmentText($b['inhalt'] ?? []));
-            $zeichenModus = $vorgabe !== '' && ! preg_match('/\d/u', $vorgabe)
+            $imRaster = ! empty($b['im_raster']) && $vorgabe !== '';
+            $zeichenModus = ! $imRaster && $vorgabe !== '' && ! preg_match('/\d/u', $vorgabe)
                 && preg_match('/^[\s+\-−–·×:=…\/]*(?:(?:'.\App\Services\Arbeitsblaetter\AbSatzService::EINHEITEN.')[\s+\-−–·×:=…\/]*)*$/u', $vorgabe);
             $operator = $zeichenModus && preg_match('/[+\-−–·×:]/u', $vorgabe, $om) ? $om[0] : null;
             $einheitR = $zeichenModus && preg_match('/(?<![\p{L}])('.\App\Services\Arbeitsblaetter\AbSatzService::EINHEITEN.')(?![\p{L}])/u', $vorgabe, $em) ? $em[1] : null;
@@ -557,11 +558,20 @@
                 ? trim(($vorherKind['text'] ?? '').\App\Support\AbStruktur::segmentText($vorherKind['inhalt'] ?? [])) : '';
             $summanden = $vorherText !== '' ? max(2, min(6, count(array_filter(preg_split('/\n+/u', $vorherText) ?: [], fn ($z) => preg_match('/\d/u', $z))))) : 2;
             $reihenR = $zeichenModus ? max($rasterReihen($b), $summanden + 2) : $rasterReihen($b);
+            // Aufgabe und Hilfszeilen stehen im Original in den Kästchen: Zeichen für Zeichen ins Gitter
+            $rasterInhalt = $imRaster ? \App\Services\Arbeitsblaetter\AbSatzService::rasterZeilen($b['inhalt'], $spalten) : [];
+            if ($imRaster) {
+                $reihenR = max($reihenR, count($rasterInhalt));
+            }
         @endphp
         <div class="ab-baustein {{ $ganz($b) ? 'ab-zusammen' : '' }}">
-            @if(!empty($b['inhalt']) && ! $zeichenModus)<div style="margin-bottom: 4pt">{!! $inhalt($b['inhalt']) !!}</div>@endif
+            @if(!empty($b['inhalt']) && ! $zeichenModus && ! $imRaster)<div style="margin-bottom: 4pt">{!! $inhalt($b['inhalt']) !!}</div>@endif
             <table class="ab-raster" style="width: {{ round($spalten * $l['raster_pt'], 1) }}pt">
                 @for($r = 0; $r < $reihenR; $r++)
+                    @if($imRaster)
+                    <tr>@for($c = 0; $c < $spalten; $c++)@php $zelle = $rasterInhalt[$r][$c] ?? null; @endphp<td class="{{ ($zelle['feld'] ?? false) ? 'ab-raster-feld' : '' }}">{{ $zelle['z'] ?? '' }}</td>@endfor</tr>
+                    @continue
+                    @endif
                     <tr>@for($c = 0; $c < $spalten; $c++)<td class="{{ $zeichenModus && $r === $summanden - 1 ? 'ab-ergebnisstrich' : '' }}">@if($zeichenModus && $operator && $r === $summanden - 1 && $c === 0){{ $operator }}@elseif($einheitR && $r <= $summanden && $c === $spalten - 1){{ $einheitR }}@endif</td>@endfor</tr>
                 @endfor
             </table>

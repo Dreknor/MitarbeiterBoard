@@ -109,7 +109,20 @@
         <label class="flex items-center gap-2 text-sm">Kästchenreihen
             <input type="number" min="1" max="20" class="ab-input ab-input-sm w-20" x-model.number="{{ $v }}.reihen" @input="geaendert()" :disabled="!blatt.darf_bearbeiten">
         </label>
-        <input type="text" class="ab-input" :value="segText({{ $v }})" @input="segSetzen({{ $v }}, $event.target.value)" placeholder="Vorgabe im Feld (optional), z. B. 2 · ___ = ___ €" :disabled="!blatt.darf_bearbeiten" aria-label="Vorgabe im Rechenfeld">
+        <label class="flex items-center gap-2 text-sm">
+            <input type="checkbox" :checked="!!{{ $v }}.im_raster" @change="rasterUmschalten({{ $v }}, $event.target.checked)" :disabled="!blatt.darf_bearbeiten">
+            Aufgabe steht in den Kästchen (eine Ziffer je Kästchen)
+        </label>
+        <template x-if="!{{ $v }}.im_raster">
+            <input type="text" class="ab-input" :value="segText({{ $v }})" @input="segSetzen({{ $v }}, $event.target.value)" placeholder="Vorgabe über dem Feld (optional), z. B. 2 · ___ = ___ €" :disabled="!blatt.darf_bearbeiten" aria-label="Vorgabe im Rechenfeld">
+        </template>
+        <template x-if="{{ $v }}.im_raster">
+            <div class="grid gap-1">
+                <textarea class="ab-textarea font-mono" rows="4" :value="rasterText({{ $v }})" @input="rasterSetzen({{ $v }}, $event.target.value); hoehe($event.target)"
+                          x-init="$nextTick(() => hoehe($el))" placeholder="542 + 49 =&#10;&#10;___ + ___ = ___" :disabled="!blatt.darf_bearbeiten" aria-label="Inhalt der Kästchen"></textarea>
+                <p class="text-xs text-gray-500">Jede Zeile ist eine Kästchenreihe, jedes Zeichen ein Kästchen, jedes „_“ ein leeres Kästchen zum Eintragen.</p>
+            </div>
+        </template>
     </div>
 </template>
 

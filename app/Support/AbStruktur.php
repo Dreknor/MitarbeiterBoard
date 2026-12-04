@@ -18,6 +18,7 @@ namespace App\Support;
  *   {"id":"b11","typ":"zeichenflaeche","hoehe":6},
  *   {"id":"b9","typ":"kasten","titel":"Eintritt","inhalt":[{"typ":"text","text":"Kinder: 8 €\nErwachsene: 16 €"}]},
  *   {"id":"b10","typ":"rechenfeld","reihen":2,"inhalt":[…Vorgabe, z. B. „2 · ___ = ___ €“…]},
+ *   {"id":"b13","typ":"rechenfeld","reihen":6,"im_raster":true,"inhalt":[…„542 + 49 =\n“, Lücke 3, „ + “ …]},
  *   {"id":"b7","typ":"bild","media_id":12,"beschreibung":"Kreis, ¾ gefärbt",
  *    "quelle":{"seite":1,"box":[0.1,0.4,0.5,0.7]}},
  *   {"id":"b8","typ":"text","inhalt":[…]},
@@ -286,10 +287,12 @@ class AbStruktur
                 'titel' => self::text($roh['titel'] ?? '', self::MAX_KURZTEXT),
                 'inhalt' => self::inhalt($roh),
             ],
+            // im_raster: die Vorgabe steht im Original IN den Kästchen (eine Ziffer bzw. ein Zeichen je Kästchen,
+            // Zeilen mit \n, Lücke = so viele leere Kästchen wie laenge) – sonst ist inhalt ein Text über dem Feld
             'rechenfeld' => [
                 'reihen' => max(1, min(20, (int) ($roh['reihen'] ?? 2))),
                 'inhalt' => self::inhalt($roh),
-            ],
+            ] + (! empty($roh['im_raster']) && filter_var($roh['im_raster'], FILTER_VALIDATE_BOOLEAN) ? ['im_raster' => true] : []),
             'tabelle' => self::tabelle($roh),
             'reihe' => self::reihe($roh),
             'schreiblinien' => [
@@ -384,8 +387,10 @@ class AbStruktur
                 // Leerzeichen am Rand bleiben erhalten („3/4 = “)
                 $roh = is_scalar($s['text'] ?? null) ? (string) $s['text'] : '';
                 if ($text === '' && trim($roh) === '') {
+                    // reiner Zeilenwechsel zwischen zwei Segmenten bleibt ein Zeilenwechsel
+                    $umbrueche = min(3, substr_count(str_replace(["\r\n", "\r"], "\n", $roh), "\n"));
                     if ($roh !== '' && $ergebnis) {
-                        $ergebnis[] = ['typ' => 'text', 'text' => ' '];
+                        $ergebnis[] = ['typ' => 'text', 'text' => $umbrueche > 0 ? str_repeat("\n", $umbrueche) : ' '];
                     }
                     continue;
                 }
@@ -398,8 +403,14 @@ class AbStruktur
 
     private static function randLeer(string $roh, string $text): string
     {
-        $vorne = preg_match('/^\s/u', $roh) ? ' ' : '';
-        $hinten = preg_match('/\s$/u', $roh) ? ' ' : '';
+        // Zeilenwechsel am Rand bleiben Zeilenwechsel („542 + 49 =\n“, Lücke) – sonst ein Leerzeichen
+        $rand = function (string $leer) {
+            $umbrueche = min(3, substr_count(str_replace(["\r\n", "\r"], "\n", $leer), "\n"));
+
+            return $umbrueche > 0 ? str_repeat("\n", $umbrueche) : ($leer !== '' ? ' ' : '');
+        };
+        $vorne = $rand(preg_match('/^\s+/u', $roh, $m) ? $m[0] : '');
+        $hinten = $rand(preg_match('/\s+$/u', $roh, $m) ? $m[0] : '');
 
         return $vorne.$text.$hinten;
     }
