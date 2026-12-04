@@ -11,7 +11,7 @@
 @endphp
 
 @section('content')
-<div x-data="archiveApp(@js($openDayIds))" x-cloak class="theme-archive-wrapper min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 pb-8 pt-4">
+<div x-data="archiveApp(@js($openDayIds))" x-cloak class="theme-archive-wrapper pb-8 pt-4">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         <!-- Sticky Header -->
@@ -55,7 +55,7 @@
                                  class="absolute left-0 mt-2 w-64 md:w-80 max-h-96 overflow-y-auto bg-white rounded-xl shadow-2xl border border-gray-200 z-50"
                                  style="display: none;">
                                 <div class="p-2 grid grid-cols-2 gap-1">
-                                    @for($x = \Carbon\Carbon::now(); $x->greaterThanOrEqualTo($oldest); $x->subMonth())
+                                    @for($x = \Carbon\Carbon::now(); $x->greaterThanOrEqualTo($oldest ?? \Carbon\Carbon::now()->startOfMonth()); $x->subMonth())
                                         <a href="{{url(request()->segment(1)."/archive/".$x->format('Y-m'))}}"
                                            class="px-3 py-2 text-sm hover:bg-blue-50 rounded-lg transition-colors duration-150 flex items-center justify-between group">
                                             <span class="font-medium text-gray-700 group-hover:text-blue-600">
@@ -117,8 +117,8 @@
                         <span class="sm:hidden">Reset</span>
                     </button>
                     <div class="hidden lg:block">
-                        <div class="flex items-center justify-end h-full text-sm text-gray-500">
-                            <span x-text="getFilteredThemesCount()"></span> Thema(en)
+                        <div class="flex items-center justify-end gap-1 h-full text-sm text-gray-500">
+                            <span x-text="getFilteredThemesCount()"></span> <span>Thema(en)</span>
                         </div>
                     </div>
                 </div>

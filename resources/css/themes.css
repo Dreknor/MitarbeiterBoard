@@ -11,6 +11,7 @@
 
 @source "../views/themes/**/*.blade.php";
 @source "../views/tasks/partials/*.blade.php";
+@source "../views/protocol/**/*.blade.php";
 
 [x-cloak] { display: none !important; }
 
@@ -127,6 +128,8 @@
     @apply text-left text-xs font-semibold uppercase tracking-wide text-gray-500 px-3 py-2 border-b border-gray-200 bg-gray-50;
 }
 .theme-wrapper .thm-table tbody td { @apply px-3 py-3 align-middle border-b border-gray-100; }
+/* Lange Wörter (z. B. Komposita) dürfen umbrechen, sonst läuft die Tabelle auf dem Handy rechts heraus */
+.theme-wrapper .thm-table tbody td.thm-td-title { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 14 6 6; min-width: 9rem; }
 .theme-wrapper .thm-table tbody tr { @apply transition-colors; }
 .theme-wrapper .thm-table tbody tr:hover { @apply bg-blue-50/60; }
 .theme-wrapper .thm-row-protokoll { @apply bg-emerald-100/70; }
@@ -140,8 +143,24 @@
 /* ---------------------------------------------------------------
  * Themen-Liste (Index – responsive Karten statt Tabelle)
  * ------------------------------------------------------------- */
+/* Mobil: Avatar links, Inhalt rechts daneben; Priorität + Aktionen darunter (eingerückt).
+   Ab sm: alles in einer Zeile. */
 .theme-wrapper .thm-theme-item {
-    @apply flex flex-col gap-3 p-4 transition-colors sm:flex-row sm:items-center;
+    @apply grid items-start gap-x-3 gap-y-3 transition-colors;
+    grid-template-columns: 2rem minmax(0, 1fr);
+    padding: 1rem;
+}
+.theme-wrapper .thm-theme-item > :not(.thm-avatar) { grid-column: 2; }
+.theme-wrapper .thm-theme-side { @apply flex items-end gap-2 min-w-0; }
+.theme-wrapper .thm-theme-prio { @apply flex-1 min-w-0; }
+@media (min-width: 640px) {
+    .theme-wrapper .thm-theme-item { grid-template-columns: 2rem minmax(0, 1fr) auto; align-items: center; }
+    .theme-wrapper .thm-theme-item > :not(.thm-avatar) { grid-column: auto; }
+    .theme-wrapper .thm-theme-side { @apply items-center gap-3; }
+    .theme-wrapper .thm-theme-prio { flex: none; width: 8rem; }
+}
+@media (min-width: 1280px) {
+    .theme-wrapper .thm-theme-prio { width: 10rem; }
 }
 .theme-wrapper .thm-theme-item:hover { @apply bg-blue-50/60; }
 .theme-wrapper .thm-theme-item.thm-row-protokoll:hover { @apply bg-emerald-100/70; }
@@ -193,6 +212,135 @@
 /* Floating Timer (Detailseite) */
 .theme-wrapper .thm-timer {
     @apply fixed bottom-5 right-5 z-40 bg-gray-900 text-white font-mono text-lg px-4 py-2 rounded-xl shadow-lg;
+    /* reine Anzeige – Tipps/Klicks gehen an das, was darunter liegt (z. B. „Speichern“) */
+    pointer-events: none;
 }
 .theme-wrapper .thm-timer.is-over { @apply bg-red-600; }
 
+/* Timer als Chip in der Kopfzeile (Protokollseite) */
+.theme-wrapper .thm-timer-chip {
+    @apply inline-flex items-center gap-1.5 rounded-lg bg-gray-900 text-white font-mono text-sm px-3 py-1.5 tabular-nums;
+}
+.theme-wrapper .thm-timer-chip.is-over { @apply bg-red-600; }
+
+/* Gekürzte Vorschau früherer Protokolleinträge */
+.theme-wrapper .thm-auszug {
+    display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden;
+    overflow-wrap: anywhere;
+}
+.theme-wrapper .thm-auszug :where(p, ul, ol, table) { margin-block: 0.25rem; }
+
+
+/* ---------------------------------------------------------------
+ * Legacy-Kompatibilität: paper-dashboard/Bootstrap setzen h1–h6
+ * (Größe, dünne Schrift, h6 in Großbuchstaben) ohne Cascade-Layer –
+ * Tailwind-Utilities verlieren dort. Daher ungelayert im Scope abbilden.
+ * ------------------------------------------------------------- */
+.theme-wrapper :is(h1, h2, h3, h4, h5, h6) {
+    font-weight: 700; font-size: 1rem; line-height: 1.35; text-transform: none; letter-spacing: normal;
+    overflow-wrap: anywhere;
+}
+.theme-wrapper :is(h1, h2, h3, h4, h5, h6).text-sm   { font-size: .875rem;  line-height: 1.25rem; }
+.theme-wrapper :is(h1, h2, h3, h4, h5, h6).text-base { font-size: 1rem;     line-height: 1.5rem; }
+.theme-wrapper :is(h1, h2, h3, h4, h5, h6).text-lg   { font-size: 1.125rem; line-height: 1.75rem; }
+.theme-wrapper :is(h1, h2, h3, h4, h5, h6).text-xl   { font-size: 1.25rem;  line-height: 1.75rem; }
+.theme-wrapper :is(h1, h2, h3, h4, h5, h6).text-2xl  { font-size: 1.5rem;   line-height: 2rem; }
+.theme-wrapper :is(h1, h2, h3, h4, h5, h6).font-semibold { font-weight: 600; }
+.theme-wrapper :is(h1, h2, h3, h4, h5, h6).thm-section-title { font-size: .875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .025em; }
+@media (max-width: 640px) {
+    .theme-wrapper :is(h1, h2).text-2xl,
+    .theme-wrapper h1.thm-page-title { font-size: 1.25rem; line-height: 1.75rem; }
+    .theme-wrapper :is(h1, h2).text-xl { font-size: 1.125rem; line-height: 1.6rem; }
+}
+
+/* ---------------------------------------------------------------
+ * Bootstrap 4 definiert .p-5, .mb-3 … mit !important und abweichenden
+ * Werten (p-5 = 3rem). Im Themen-Scope gelten die Tailwind-Werte.
+ * ------------------------------------------------------------- */
+.theme-wrapper .p-3 { padding: .75rem !important; }
+.theme-wrapper .p-4 { padding: 1rem !important; }
+.theme-wrapper .p-5 { padding: 1.25rem !important; }
+.theme-wrapper .px-3 { padding-left: .75rem !important; padding-right: .75rem !important; }
+.theme-wrapper .px-4 { padding-left: 1rem !important; padding-right: 1rem !important; }
+.theme-wrapper .px-5 { padding-left: 1.25rem !important; padding-right: 1.25rem !important; }
+.theme-wrapper .py-3 { padding-top: .75rem !important; padding-bottom: .75rem !important; }
+.theme-wrapper .py-4 { padding-top: 1rem !important; padding-bottom: 1rem !important; }
+.theme-wrapper .py-5 { padding-top: 1.25rem !important; padding-bottom: 1.25rem !important; }
+.theme-wrapper .pt-3 { padding-top: .75rem !important; }
+.theme-wrapper .pt-4 { padding-top: 1rem !important; }
+.theme-wrapper .pt-5 { padding-top: 1.25rem !important; }
+.theme-wrapper .pb-3 { padding-bottom: .75rem !important; }
+.theme-wrapper .pb-4 { padding-bottom: 1rem !important; }
+.theme-wrapper .pb-5 { padding-bottom: 1.25rem !important; }
+.theme-wrapper .m-3 { margin: .75rem !important; }
+.theme-wrapper .m-4 { margin: 1rem !important; }
+.theme-wrapper .mt-3 { margin-top: .75rem !important; }
+.theme-wrapper .mt-4 { margin-top: 1rem !important; }
+.theme-wrapper .mt-5 { margin-top: 1.25rem !important; }
+.theme-wrapper .mb-3 { margin-bottom: .75rem !important; }
+.theme-wrapper .mb-4 { margin-bottom: 1rem !important; }
+.theme-wrapper .mb-5 { margin-bottom: 1.25rem !important; }
+.theme-wrapper .my-3 { margin-top: .75rem !important; margin-bottom: .75rem !important; }
+.theme-wrapper .my-4 { margin-top: 1rem !important; margin-bottom: 1rem !important; }
+@media (min-width: 640px) {
+    .theme-wrapper .sm\:p-4 { padding: 1rem !important; }
+    .theme-wrapper .sm\:p-6 { padding: 1.5rem !important; }
+    .theme-wrapper .sm\:px-5 { padding-left: 1.25rem !important; padding-right: 1.25rem !important; }
+    .theme-wrapper .sm\:px-6 { padding-left: 1.5rem !important; padding-right: 1.5rem !important; }
+}
+@media (min-width: 768px) {
+    .theme-wrapper .md\:px-4 { padding-left: 1rem !important; padding-right: 1rem !important; }
+    .theme-wrapper .md\:px-6 { padding-left: 1.5rem !important; padding-right: 1.5rem !important; }
+    .theme-wrapper .md\:py-4 { padding-top: 1rem !important; padding-bottom: 1rem !important; }
+}
+@media (min-width: 1024px) {
+    .theme-wrapper .lg\:px-8 { padding-left: 2rem !important; padding-right: 2rem !important; }
+}
+
+/* Detailseite: Seitenbereich (Meetings/Aufgaben/Boards/Prioritäten) –
+   unter xl unterhalb der Eckdaten (ab md zweispaltig), ab xl als rechte Spalte */
+.theme-wrapper .thm-show-side { padding-top: 1.25rem; border-top: 1px solid #f3f4f6; min-width: 0; }
+@media (min-width: 1280px) {
+    .theme-wrapper .thm-show-side { padding-top: 0; border-top: 0; padding-left: 1.5rem; border-left: 1px solid #f3f4f6; }
+}
+/* Timer: auf kleinen Bildschirmen kompakter */
+@media (max-width: 640px) {
+    .theme-wrapper .thm-timer { bottom: .75rem; right: .75rem; font-size: .875rem; padding: .25rem .625rem; opacity: .9; }
+}
+
+/* Button erst ab md zeigen (`hidden md:inline-flex` greift nicht, weil .thm-btn ungelayert display setzt) */
+.theme-wrapper .thm-btn.thm-btn-ab-md { display: none; }
+@media (min-width: 768px) { .theme-wrapper .thm-btn.thm-btn-ab-md { display: inline-flex; } }
+/* wie thm-btn-ab-md, aber nach der Breite der Karte (Container-Query) statt des Fensters */
+.theme-wrapper .thm-btn.thm-btn-ab-cq { display: none; }
+@container (min-width: 28rem) { .theme-wrapper .thm-btn.thm-btn-ab-cq { display: inline-flex; } }
+
+/* ---------------------------------------------------------------
+ * Ausklappmenüs: auf dem Handy als Menü am unteren Bildschirmrand,
+ * damit sie nie links/rechts abgeschnitten werden.
+ * ------------------------------------------------------------- */
+@media (max-width: 639.98px) {
+    .theme-wrapper .thm-dropdown {
+        position: fixed !important;
+        left: .75rem !important; right: .75rem !important; top: auto !important; bottom: .75rem !important;
+        width: auto !important; margin-top: 0 !important;
+        max-height: 70vh !important; overflow-y: auto; z-index: 1050 !important;
+        /* abgedunkelter Hintergrund hinter dem Menü */
+        box-shadow: 0 0 0 100vmax rgba(17, 24, 39, .35), 0 -4px 40px rgba(0, 0, 0, .25) !important;
+    }
+    .theme-wrapper .thm-dropdown :is(a, button):not(.thm-btn) { min-height: 2.75rem; }
+}
+
+/* Touch-Geräte: Bedienelemente mindestens 44 px groß (Apple/WCAG 2.5.5) */
+@media (pointer: coarse) {
+    .theme-wrapper .thm-btn, .theme-wrapper .thm-btn-icon { min-height: 2.75rem; min-width: 2.75rem; }
+    .theme-wrapper input[type="range"] { height: 2.75rem; touch-action: pan-y; }
+    .theme-wrapper input[type="checkbox"], .theme-wrapper input[type="radio"] { width: 1.25rem; height: 1.25rem; }
+    .theme-wrapper summary { min-height: 2.75rem; display: flex; align-items: center; }
+}
+
+/* Lange deutsche Wörter in Titeln an Silbengrenzen trennen statt mitten im Wort */
+.theme-wrapper :is(h1, h2, h3, h4, .break-words, .thm-td-title) { hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 14 6 6; }
+
+/* Sehr schmale Tabellenkarten (Handy 320 px): Titelspalte darf schmaler werden */
+@container (max-width: 22rem) { .theme-wrapper .thm-table tbody td.thm-td-title { min-width: 6rem; } }

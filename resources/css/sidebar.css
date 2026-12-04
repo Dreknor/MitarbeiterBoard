@@ -324,6 +324,16 @@ body.sidebar-collapsed #sidebar-reopen-btn {
     font-weight: 600;
     color: #374151;
     flex: 1;
+    /* darf schrumpfen – sonst wird die Seite auf sehr schmalen Handys (320 px) breiter als der Bildschirm */
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 400px) {
+    #tw-topbar { padding: 0 0.5rem; gap: 0.25rem; }
+    #tw-topbar .topbar-user-btn { padding: 0.35rem 0.4rem; }
 }
 
 /* ── User-Dropdown in Topbar ─────────────────────────────────────────────── */

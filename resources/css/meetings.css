@@ -12,6 +12,7 @@
 @source "../views/meetings/**/*.blade.php";
 @source "../views/search/global.blade.php";
 @source "../views/tasks/partials/*.blade.php";
+@source "../views/protocol/partials/*.blade.php";
 
 /* Alpine.js Cloak */
 [x-cloak] { display: none !important; }
@@ -136,8 +137,16 @@
  * Themen-Zeile
  * ------------------------------------------------------------- */
 .meeting-wrapper .mtg-theme-row {
-    @apply flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4 p-3 rounded-xl border border-gray-100
-           bg-gray-50/60 hover:bg-gray-50 transition-colors;
+    @apply flex flex-col gap-3 rounded-xl border border-gray-100 bg-gray-50/60 hover:bg-gray-50 transition-colors;
+    padding: .75rem;
+}
+/* Priorität + Aktionen: mobil unter dem Titel (eingerückt auf Höhe des Titels), ab sm rechts daneben */
+.meeting-wrapper .mtg-theme-row-side { @apply flex items-end gap-3 min-w-0; padding-left: 2.75rem; }
+.meeting-wrapper .mtg-theme-row-prio { @apply flex-1 min-w-0; }
+@media (min-width: 640px) {
+    .meeting-wrapper .mtg-theme-row { @apply flex-row items-center gap-4; }
+    .meeting-wrapper .mtg-theme-row-side { @apply items-center shrink-0; padding-left: 0; }
+    .meeting-wrapper .mtg-theme-row-prio { flex: none; width: 10rem; }
 }
 .meeting-wrapper .mtg-theme-row.is-done { @apply bg-emerald-50/70 border-emerald-100; }
 .meeting-wrapper .mtg-progress {
@@ -156,6 +165,26 @@
 }
 .meeting-wrapper .mtg-table tbody td { @apply px-3 py-3 align-top border-b border-gray-100; }
 .meeting-wrapper .mtg-table tbody tr:hover { @apply bg-gray-50; }
+/* Tabellen mit .mtg-table-stack werden unter md zu gestapelten Karten:
+   Kopfzeile ausgeblendet, Spaltenname kommt aus data-label. */
+@media (max-width: 767.98px) {
+    .meeting-wrapper .mtg-table-stack thead { display: none; }
+    .meeting-wrapper .mtg-table-stack,
+    .meeting-wrapper .mtg-table-stack tbody { display: block; width: 100%; }
+    .meeting-wrapper .mtg-table-stack tbody tr { display: block; padding: .75rem 1rem; border-bottom: 1px solid #f3f4f6; }
+    .meeting-wrapper .mtg-table-stack tbody tr:last-child { border-bottom-width: 0; }
+    .meeting-wrapper .mtg-table-stack tbody td {
+        display: flex; align-items: flex-start; gap: .75rem; padding: .25rem 0; border-bottom-width: 0;
+        text-align: left !important; white-space: normal !important; min-width: 0; overflow-wrap: anywhere;
+    }
+    .meeting-wrapper .mtg-table-stack tbody td[data-label]::before {
+        content: attr(data-label);
+        flex: none; width: 6.5rem; padding-top: .125rem;
+        font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: #6b7280;
+    }
+    .meeting-wrapper .mtg-table-stack tbody td.mtg-td-actions { justify-content: flex-end; padding-top: .5rem; }
+    .meeting-wrapper .mtg-table-stack tbody td.mtg-td-main { font-size: 1rem; }
+}
 
 /* ---------------------------------------------------------------
  * Modal (Alpine)
@@ -273,8 +302,24 @@
 .meeting-wrapper .mtg-card-title i { @apply text-gray-400; }
 
 /* Agenda */
+/* Mobil: Nummer + Inhalt oben, Priorität und Aktionen darunter (eingerückt).
+   Ab sm: Priorität/Aktionen rechts neben dem Inhalt. Grid statt Flex, damit die
+   Titelspalte nie auf Buchstabenbreite zusammengedrückt wird. */
 .meeting-wrapper .mtg-agenda-item {
-    @apply flex items-start gap-3 px-5 py-4 border-b border-gray-100 hover:bg-gray-50/80 transition-colors;
+    @apply grid items-start gap-x-3 gap-y-3 border-b border-gray-100 hover:bg-gray-50/80 transition-colors;
+    grid-template-columns: 2rem minmax(0, 1fr);
+    padding: 1rem;
+}
+.meeting-wrapper .mtg-agenda-side {
+    grid-column: 2;
+    @apply flex items-center gap-2 min-w-0;
+}
+.meeting-wrapper .mtg-agenda-prio { @apply flex-1 min-w-0; }
+.meeting-wrapper .mtg-agenda-actions { @apply flex items-center gap-1 shrink-0; }
+@media (min-width: 640px) {
+    .meeting-wrapper .mtg-agenda-item { grid-template-columns: 2rem minmax(0, 1fr) auto; padding: 1rem 1.25rem; }
+    .meeting-wrapper .mtg-agenda-side { grid-column: 3; @apply gap-3; }
+    .meeting-wrapper .mtg-agenda-prio { flex: none; width: 11rem; }
 }
 .meeting-wrapper .mtg-agenda-item:last-child { border-bottom-width: 0; }
 .meeting-wrapper .mtg-agenda-num {
@@ -432,3 +477,38 @@
 @media (min-width: 640px) {
     .meeting-wrapper .sm\:p-6 { padding: 1.5rem !important; }
 }
+
+/* Seitenspalte der Detailseiten: mobil gestapelt, ab md zweispaltig unter dem
+   Hauptinhalt, ab xl als rechte Spalte. Ungelayert, weil das Layout `aside`
+   als Element stylt (gewinnt sonst gegen Utilities). */
+.meeting-wrapper aside.mtg-side { display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
+@media (min-width: 768px) and (max-width: 1279.98px) {
+    /* Zwei Spalten im Mauerwerk-Stil: kurze Karten lassen keine Lücke neben langen */
+    .meeting-wrapper aside.mtg-side { display: block; columns: 2; column-gap: 1.5rem; }
+    .meeting-wrapper aside.mtg-side > * { break-inside: avoid; margin-bottom: 1.5rem; display: block; width: 100%; }
+}
+
+/* Ausklappmenüs: auf dem Handy als Menü am unteren Bildschirmrand (nie abgeschnitten) */
+@media (max-width: 639.98px) {
+    .meeting-wrapper .mtg-dropdown {
+        position: fixed !important;
+        left: .75rem !important; right: .75rem !important; top: auto !important; bottom: .75rem !important;
+        width: auto !important; margin-top: 0 !important;
+        max-height: 70vh; overflow-y: auto; z-index: 1050 !important;
+        box-shadow: 0 0 0 100vmax rgba(17, 24, 39, .35), 0 -4px 40px rgba(0, 0, 0, .25) !important;
+    }
+    .meeting-wrapper .mtg-dropdown :is(a, button) { min-height: 2.75rem; }
+}
+
+/* Touch-Geräte: Bedienelemente mindestens 44 px groß (Apple/WCAG 2.5.5) */
+@media (pointer: coarse) {
+    .meeting-wrapper .mtg-btn { min-height: 2.75rem; min-width: 2.75rem; }
+    .meeting-wrapper .mtg-btn-icon { min-height: 2.75rem; min-width: 2.75rem; }
+    .meeting-wrapper input[type="range"] { height: 2.75rem; touch-action: pan-y; }
+    .meeting-wrapper input[type="checkbox"], .meeting-wrapper input[type="radio"] { width: 1.25rem; height: 1.25rem; }
+    .meeting-wrapper summary { min-height: 2.75rem; display: flex; align-items: center; }
+    .meeting-wrapper label:has(> input[type="checkbox"], > input[type="radio"]) { min-height: 2.75rem; }
+}
+
+/* Lange deutsche Wörter in Titeln an Silbengrenzen trennen statt mitten im Wort */
+.meeting-wrapper :is(h1, h2, h3, h4, .break-words) { hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 14 6 6; }

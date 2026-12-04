@@ -71,7 +71,7 @@
                         <form action="{{ route('tasks.destroy', $task) }}" method="POST" onsubmit="return confirm('Aufgabe wirklich löschen?');">
                             @csrf
                             @method('DELETE')
-                            <button type="submit" class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-transparent text-gray-400 hover:text-red-600 hover:bg-red-50 cursor-pointer" style="border:0" title="Aufgabe löschen" aria-label="Aufgabe löschen">
+                            <button type="submit" class="inline-flex items-center justify-center w-7 h-7 pointer-coarse:w-11 pointer-coarse:h-11 rounded-lg bg-transparent text-gray-400 hover:text-red-600 hover:bg-red-50 cursor-pointer" style="border:0" title="Aufgabe löschen" aria-label="Aufgabe löschen">
                                 <i class="far fa-trash-alt text-xs"></i>
                             </button>
                         </form>

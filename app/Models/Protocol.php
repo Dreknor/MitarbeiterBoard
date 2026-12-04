@@ -27,6 +27,59 @@ class Protocol extends Model implements HasMedia, \OwenIt\Auditing\Contracts\Aud
         $this->attributes['protocol'] = $protocol;
     }
 
+    /**
+     * Hochgeladene Dateien an das Protokoll hängen (Kurzprotokoll, Protokollseite, Bearbeiten, Meetings).
+     *
+     * @param  array<\Illuminate\Http\UploadedFile>|\Illuminate\Http\UploadedFile|null  $dateien
+     */
+    public function dateienAnhaengen($dateien): int
+    {
+        $anzahl = 0;
+        foreach (array_filter((array) $dateien) as $datei) {
+            if ($datei instanceof \Illuminate\Http\UploadedFile && $datei->isValid()) {
+                $this->addMedia($datei)->toMediaCollection();
+                $anzahl++;
+            }
+        }
+
+        return $anzahl;
+    }
+
+    /**
+     * Ausgewählte Anhänge beim Bearbeiten entfernen – nur eigene Medien dieses Protokolls.
+     */
+    public function dateienEntfernen($ids): int
+    {
+        $ids = array_map('intval', array_filter((array) $ids));
+        if ($ids === []) {
+            return 0;
+        }
+
+        $medien = $this->media()->whereIn('id', $ids)->get();
+        $medien->each->delete();
+
+        return $medien->count();
+    }
+
+    /**
+     * Darf die Person das Protokoll noch bearbeiten? Ersteller:in innerhalb der Bearbeitungszeit
+     * oder Thema mit "Protokoll änderbar".
+     */
+    public function bearbeitbarDurch(?User $user): bool
+    {
+        if (! $user || ! $this->theme || $this->theme->completed) {
+            return false;
+        }
+
+        if ($this->theme->change_protokoll) {
+            return true;
+        }
+
+        return (int) $this->creator_id === (int) $user->id
+            && $this->created_at
+            && $this->created_at->greaterThan(now()->subMinutes((int) config('config.protocols.editableTime', 60)));
+    }
+
     public function getProtocolHtmlAttribute(): string
     {
         return HtmlSanitizer::clean($this->protocol);

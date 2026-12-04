@@ -4,7 +4,9 @@
         'sehr_gross' => 16,
         default      => 11,
     };
-    $schriftartCss = $formatvorlage->schriftart ?? 'Arial, sans-serif';
+    // vom PDF-Dienst aufbereitet (eingebettete Comic Sans/Schulausgangsschrift, sonst serifenlos); Vorschau: roh
+    $schriftartCss = $schriftCss ?? ($formatvorlage->schriftart ?? 'Arial, sans-serif');
+    $schriftartCss = preg_replace('/[^A-Za-z0-9 ,\'\-]/', '', $schriftartCss) ?: 'Helvetica, sans-serif';
     $margins       = $config['seitenraender'] ?? ['oben' => 15, 'rechts' => 15, 'unten' => 15, 'links' => 15];
     $titleSize     = ($baseSizePt + 3) . 'pt';
     $nameSize      = ($baseSizePt + 4) . 'pt';
@@ -57,8 +59,9 @@
             font-weight: normal;
             font-style: normal;
         }
+        @include('wochenplan.pdf._schriften')
         body {
-            font-family: {{ $schriftartCss }};
+            font-family: {!! $schriftartCss !!};
             font-size: {{ $baseSizePt }}pt;
             color: #000;
             padding: {{ $margins['oben'] }}mm {{ $margins['rechts'] }}mm {{ $margins['unten'] }}mm {{ $margins['links'] }}mm;
@@ -74,8 +77,8 @@
         .header-zeitraum { font-size: {{ $baseSizePt }}pt; color: #555; margin-top: 3px; }
         table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 6px; }
         th { background-color: #e8e8e8; border: 1px solid #555; padding: 4px 8px;
-             text-align: left; font-weight: bold; font-size: {{ $smallSize }}; font-family: {{ $schriftartCss }}; word-wrap: break-word; overflow-wrap: break-word; word-break: break-word; white-space: normal; overflow: hidden; }
-        td { border: 1px solid #888; padding: 5px 8px; vertical-align: top; font-family: {{ $schriftartCss }}; word-wrap: break-word; overflow-wrap: break-word; word-break: break-word; white-space: normal; overflow: hidden; }
+             text-align: left; font-weight: bold; font-size: {{ $smallSize }}; font-family: {!! $schriftartCss !!}; word-wrap: break-word; overflow-wrap: break-word; word-break: break-word; white-space: normal; overflow: hidden; }
+        td { border: 1px solid #888; padding: 5px 8px; vertical-align: top; font-family: {!! $schriftartCss !!}; word-wrap: break-word; overflow-wrap: break-word; word-break: break-word; white-space: normal; overflow: hidden; }
         .td-fach     { font-weight: bold; width: {{ $colFach }}; vertical-align: middle; text-align: center; }
         .td-aufgaben { width: {{ $colAufgaben }}; }
         .td-check    { width: {{ $colCheck }}; text-align: center; }
@@ -131,6 +134,7 @@
         }
     }
     $indivTagNamen = ['Mo', 'Di', 'Mi', 'Do', 'Fr'];
+    $indivFeiertage = $plan->feiertage();
 @endphp
 <div class="taegl-uebungen">
     <div class="taegl-uebungen-title"><img src="{{ $bleistiftSvg }}" width="13" height="13" alt="" style="vertical-align:middle;margin-right:3px;"> Tägliche Übungen</div>
@@ -142,6 +146,7 @@
                     <th class="taegl-check-cell">
                         {{ $indivTagNamen[($indivTag->dayOfWeek + 6) % 7] ?? '' }}<br>
                         <span style="font-weight:normal;font-size:smaller;">{{ $indivTag->format('d.m.') }}</span>
+                        @isset($indivFeiertage[$indivTag->toDateString()])<br><span style="font-weight:normal;font-size:smaller;">{{ $indivFeiertage[$indivTag->toDateString()] }}</span>@endisset
                     </th>
                 @endforeach
             </tr>
@@ -151,7 +156,7 @@
                 <tr>
                     <td>{{ $indivUebung->aufgabe }}</td>
                     @foreach($indivWochentage as $indivTag)
-                        <td class="taegl-check-cell">&nbsp;</td>
+                        <td class="taegl-check-cell" @isset($indivFeiertage[$indivTag->toDateString()]) style="background:#d9d9d9;" @endisset>&nbsp;</td>
                     @endforeach
                 </tr>
             @endforeach
@@ -212,15 +217,15 @@
             @forelse($plan->planFaecher as $planFach)
                 <tr>
                     <td class="td-fach">
-                        @if($planFach->fach && $planFach->fach->pdf_symbol_html)
-                            {!! $planFach->fach->pdf_symbol_html !!}<br>
+                        @if($planFach->pdf_symbol_html)
+                            {!! $planFach->pdf_symbol_html !!}<br>
                         @endif
                         {{ $planFach->display_name }}
                     </td>
                     <td class="td-aufgaben">
-                        @forelse($planFach->aufgaben as $aufgabe)
+                        @forelse($planFach->aufgaben->sortBy(fn ($a) => $a->freiarbeit ? 1 : 0) as $aufgabe)
                             <div class="aufgabe-zeile">
-                                {{ $aufgabe->aufgabe }}
+                                @if($aufgabe->freiarbeit)<em>Freiarbeit:</em> @endif{{ $aufgabe->freiwillig ? '* ' : '' }}{!! \App\Models\Wochenplan\WpAufgabe::symbolAlsPdfHtml($aufgabe->symbol ?? null, 22) !!} {{ $aufgabe->aufgabe }}
                                 @if($aufgabe->dauer && !$zeigeDauer)
                                     <span class="dauer">({{ $aufgabe->dauer }})</span>
                                 @endif
@@ -232,7 +237,7 @@
                     </td>
                     @if($zeigeDauer)
                         <td>
-                            @foreach($planFach->aufgaben as $aufgabe)
+                            @foreach($planFach->aufgaben->sortBy(fn ($a) => $a->freiarbeit ? 1 : 0) as $aufgabe)
                                 <div class="aufgabe-zeile">{{ $aufgabe->dauer }}</div>
                             @endforeach
                         </td>
@@ -261,15 +266,15 @@
                 <tr>
                     <td style="width: 33.33%; text-align: center; padding: 8px 4px; border: 1px solid #ccc; vertical-align: middle;">
                         <img src="{{ $smileyGut }}" width="40" height="40" alt=""><br>
-                        <span style="font-size: {{ $tinySize }}; font-family: {{ $schriftartCss }};">super!</span>
+                        <span style="font-size: {{ $tinySize }}; font-family: {!! $schriftartCss !!};">super!</span>
                     </td>
                     <td style="width: 33.33%; text-align: center; padding: 8px 4px; border: 1px solid #ccc; vertical-align: middle;">
                         <img src="{{ $smileyOkay }}" width="40" height="40" alt=""><br>
-                        <span style="font-size: {{ $tinySize }}; font-family: {{ $schriftartCss }};">okay</span>
+                        <span style="font-size: {{ $tinySize }}; font-family: {!! $schriftartCss !!};">okay</span>
                     </td>
                     <td style="width: 33.33%; text-align: center; padding: 8px 4px; border: 1px solid #ccc; vertical-align: middle;">
                         <img src="{{ $smileySchw }}" width="40" height="40" alt=""><br>
-                        <span style="font-size: {{ $tinySize }}; font-family: {{ $schriftartCss }};">schwer</span>
+                        <span style="font-size: {{ $tinySize }}; font-family: {!! $schriftartCss !!};">schwer</span>
                     </td>
                 </tr>
             </table>

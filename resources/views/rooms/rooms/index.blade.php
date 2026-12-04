@@ -133,7 +133,7 @@
             </div>
             <div class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden mb-6 divide-y divide-gray-100">
             @foreach($rooms as $room)
-                <div x-show="gefiltert.includes({{ $room->id }})"
+                <div x-show.important="gefiltert.includes({{ $room->id }})"
                      class="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50">
                     {{-- Status-Dot --}}
                     <span class="shrink-0 w-2 h-2 rounded-full
@@ -142,7 +142,8 @@
 
                     {{-- Name & Nummer --}}
                     <div class="flex-1 min-w-0">
-                        <span class="font-medium text-sm text-gray-800 truncate block">{{ $room->name }}</span>
+                        <a href="{{ url('rooms/rooms/'.$room->id) }}" class="font-medium text-sm text-gray-800 truncate block hover:underline"
+                           title="Raumplan von {{ $room->name }} öffnen">{{ $room->name }}</a>
                         @if($room->room_number)
                             <span class="text-xs text-gray-400">Nr. {{ $room->room_number }}</span>
                         @endif

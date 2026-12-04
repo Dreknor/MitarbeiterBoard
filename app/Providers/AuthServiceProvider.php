@@ -19,11 +19,15 @@ class AuthServiceProvider extends ServiceProvider
         \App\Models\DiagnosticArea::class => \App\Policies\DiagnosticAreaPolicy::class,
         \App\Models\GradingDocumentationSession::class => \App\Policies\GradingDocumentationSessionPolicy::class,
         \App\Models\Meeting::class => \App\Policies\MeetingPolicy::class,
+        \App\Models\RoomBooking::class => \App\Policies\RoomBookingPolicy::class,
         \App\Models\Ticket::class => \App\Policies\TicketPolicy::class,
         \App\Models\Post::class => \App\Policies\PostPolicy::class,
+        \App\Models\Umfragen\Umfrage::class => \App\Policies\UmfragePolicy::class,
         \App\Models\Ergebnisboard::class => \App\Policies\ErgebnisboardPolicy::class,
         \App\Models\Wochenplan\WpPlan::class => \App\Policies\WpPlanPolicy::class,
         \App\Models\WikiSeite::class => \App\Policies\WikiSeitePolicy::class,
+        \App\Models\Arbeitsblaetter\AngepasstesBlatt::class => \App\Policies\AngepasstesBlattPolicy::class,
+        \App\Models\Arbeitsblaetter\Sehprofil::class => \App\Policies\SehprofilPolicy::class,
 
         // API v1 (Pädagogen-App)
         \App\Models\Schueler::class       => \App\Policies\StudentPolicy::class,

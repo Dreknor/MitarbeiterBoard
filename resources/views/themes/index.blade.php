@@ -204,7 +204,7 @@
                                     {{-- Hauptinhalt: Titel, Ziel, Meta --}}
                                     <div class="min-w-0 flex-1">
                                         <div class="flex flex-wrap items-center gap-2">
-                                            <h6 class="text-sm font-semibold text-gray-900">{{ $theme->theme }}</h6>
+                                            <h6 class="text-sm font-semibold text-gray-900 min-w-0">{{ $theme->theme }}</h6>
                                             <span class="thm-badge thm-badge-blue"><i class="fas fa-tag text-[10px]"></i> {{ $theme->type->type }}</span>
                                             @if($group->hasAllocations and $theme->zugewiesen_an != null)
                                                 <span class="thm-badge thm-badge-amber"><i class="fas fa-user-check text-[10px]"></i> {{ $theme->zugewiesen_an?->name }}</span>
@@ -219,8 +219,10 @@
                                         </div>
                                     </div>
 
+                                    <div class="thm-theme-side">
                                     {{-- Priorität --}}
-                                    <div id="priority_{{ $theme->id }}" class="w-full sm:w-40 shrink-0">
+                                    <div id="priority_{{ $theme->id }}" class="thm-theme-prio">
+                                        <span class="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1 sm:hidden"><i class="fas fa-sort-amount-down"></i> Priorität</span>
                                         @if ($theme->priorities->where('creator_id', auth()->id())->first())
                                             <div class="thm-progress"><span style="width: {{ $theme->priority }}%"></span></div>
                                         @else
@@ -230,12 +232,13 @@
 
                                     {{-- Aktionen --}}
                                     <div class="flex items-center gap-2 shrink-0">
-                                        <a href="{{ url(request()->segment(1).'/themes/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm">
-                                            <i class="far fa-eye"></i> <span class="hidden sm:inline">zeigen</span>
+                                        <a href="{{ url(request()->segment(1).'/themes/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm" aria-label="Thema zeigen" title="Thema zeigen">
+                                            <i class="far fa-eye"></i> <span class="hidden xl:inline">zeigen</span>
                                         </a>
-                                        <a href="{{ url(request()->segment(1).'/protocols/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm">
-                                            <i class="far fa-sticky-note"></i> <span class="hidden sm:inline">Protokoll</span>
+                                        <a href="{{ url(request()->segment(1).'/protocols/'.$theme->id) }}" class="thm-btn thm-btn-secondary thm-btn-sm" aria-label="Protokoll schreiben" title="Protokoll schreiben">
+                                            <i class="far fa-sticky-note"></i> <span class="hidden xl:inline">Protokoll</span>
                                         </a>
+                                    </div>
                                     </div>
                                 </div>
                             @endforeach

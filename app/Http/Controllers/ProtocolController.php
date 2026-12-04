@@ -51,6 +51,13 @@ class ProtocolController extends Controller
             ]);
         }
 
+        if (! $protocol->bearbeitbarDurch(auth()->user())) {
+            return redirect(url($groupname.'/themes/'.$protocol->theme_id))->with([
+                'type'    => 'warning',
+                'Meldung' => 'Das Protokoll kann nicht mehr bearbeitet werden.',
+            ]);
+        }
+
         return view('protocol.edit', [
            'theme'  => $protocol->theme,
            'protocol'  => $protocol,
@@ -66,9 +73,19 @@ class ProtocolController extends Controller
             ]);
         }
 
-        $changes = $request->validated();
-        $changes['creator_id']=auth()->id();
-        $protocol->update($changes);
+        if (! $protocol->bearbeitbarDurch(auth()->user())) {
+            return redirect(url($groupname.'/themes/'.$protocol->theme_id))->with([
+                'type'    => 'warning',
+                'Meldung' => 'Das Protokoll kann nicht mehr bearbeitet werden.',
+            ]);
+        }
+
+        $protocol->update([
+            'protocol'   => $request->input('protocol'),
+            'creator_id' => auth()->id(),
+        ]);
+        $protocol->dateienEntfernen($request->input('dateien_entfernen'));
+        $protocol->dateienAnhaengen($request->file('files'));
 
         if ($request->completed == 1) {
             $protocol->theme->update([
@@ -84,7 +101,7 @@ class ProtocolController extends Controller
 
             return redirect(url($groupname.'/themes'))->with([
                 'type'  => 'success',
-                'Meldung'=> 'Protokoll gespeichert und Thema geschlossen',
+                'Meldung'=> 'Protokoll gespeichert und Thema geschlossen.'.app(\App\Services\Umfragen\UmfrageService::class)->abschlussHinweis($protocol->theme),
             ]);
         }
 
@@ -127,14 +144,7 @@ class ProtocolController extends Controller
             }
         }
 
-        if ($request->hasFile('files')) {
-            $files = $request->files->all();
-            foreach ($files['files'] as $file) {
-                $protocol
-                    ->addMedia($file)
-                    ->toMediaCollection();
-            }
-        }
+        $protocol->dateienAnhaengen($request->file('files'));
 
         if ($request->completed == 1) {
             $theme->update([
@@ -150,7 +160,7 @@ class ProtocolController extends Controller
 
             return redirect(url($theme->group->name.'/themes'))->with([
                 'type'  => 'success',
-                'Meldung'=> 'Protokoll gespeichert und Thema geschlossen',
+                'Meldung'=> 'Protokoll gespeichert und Thema geschlossen.'.app(\App\Services\Umfragen\UmfrageService::class)->abschlussHinweis($theme),
             ]);
         }
 

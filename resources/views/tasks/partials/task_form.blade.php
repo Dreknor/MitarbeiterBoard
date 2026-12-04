@@ -1,19 +1,40 @@
 {{--
     Formular "Aufgabe vergeben" (Gruppen-Themen und Meeting-Themen).
     Erwartet: $action (URL), $users (Collection<User>), $allLabel (z. B. "Ganze Gruppe Schulleitung"),
-              $ui ('thm' | 'mtg'), optional $cancel (Alpine-Ausdruck zum Schließen)
+              $ui ('thm' | 'mtg'), optional $cancel (Alpine-Ausdruck zum Schließen),
+              optional $ajax (true = per fetch senden, ohne die Seite zu verlassen; meldet das Ergebnis
+              als Fenster-Ereignis "aufgabe-gespeichert" mit {ok, type, Meldung})
 --}}
 @php
     $ui       = $ui ?? 'thm';
     $selected = collect(old('users', []))->map(fn ($id) => (int) $id)->all();
     $people   = $users->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->values();
+    $ajax     = $ajax ?? false;
 @endphp
 <form action="{{ $action }}" method="POST"
       x-data="{ assign: @js((string) old('assign', 'all')), filter: '', selected: @js($selected), submitting: false,
                 people: @js($people),
                 get visible() { const q = this.filter.toLowerCase(); return this.people.filter(p => !q || p.name.toLowerCase().includes(q)); },
-                toggle(id) { this.selected = this.selected.includes(id) ? this.selected.filter(x => x !== id) : [...this.selected, id]; } }"
-      @submit="if (submitting) { $event.preventDefault(); return; } submitting = true">
+                toggle(id) { this.selected = this.selected.includes(id) ? this.selected.filter(x => x !== id) : [...this.selected, id]; },
+                async senden(form) {
+                    if (this.submitting) return;
+                    this.submitting = true;
+                    let antwort = { ok: false, type: 'danger', Meldung: 'Die Aufgabe konnte nicht gespeichert werden.' };
+                    try {
+                        const r = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+                        const d = await r.json().catch(() => ({}));
+                        const fehler = d.errors ? Object.values(d.errors).flat()[0] : null;
+                        antwort = { ok: r.ok, type: d.type || (r.ok ? 'success' : 'danger'), Meldung: fehler || d.Meldung || d.message || antwort.Meldung };
+                        if (r.ok) { form.querySelector('textarea[name=task]').value = ''; this.selected = []; this.assign = 'all'; this.filter = ''; }
+                    } catch (e) {}
+                    this.submitting = false;
+                    window.dispatchEvent(new CustomEvent('aufgabe-gespeichert', { detail: antwort }));
+                } }"
+      @if($ajax)
+      @submit.prevent="senden($el)"
+      @else
+      @submit="if (submitting) { $event.preventDefault(); return; } submitting = true"
+      @endif>
     @csrf
     <div class="space-y-4">
         <div>

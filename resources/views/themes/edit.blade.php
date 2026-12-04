@@ -79,10 +79,11 @@
     <script>
         tinymce.init({
             selector: '#information',
-            lang: 'de',
-            height: 300,
+            language: 'de',
+            toolbar_drawer: 'sliding',
+            height: window.innerWidth < 640 ? 360 : 300,
             width: '100%',
-            menubar: true,
+            menubar: window.innerWidth >= 768,
             plugins: [
                 'advlist autolink lists link charmap',
                 'searchreplace visualblocks code',

@@ -26,6 +26,19 @@ class ProtocolRequest extends FormRequest
         return [
             'protocol'  => 'required|string',
             'completed' => 'sometimes|integer|max:1',
+            'files'     => 'sometimes|array|max:20',
+            'files.*'   => 'file|max:'.(int) config('app.maxFileSize', 15000),
+            'dateien_entfernen'   => 'sometimes|array',
+            'dateien_entfernen.*' => 'integer',
+        ];
+    }
+
+    public function attributes()
+    {
+        return [
+            'protocol' => 'Protokoll',
+            'files'    => 'Dateien',
+            'files.*'  => 'Datei',
         ];
     }
 }

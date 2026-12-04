@@ -125,8 +125,9 @@
     <script>
         tinymce.init({
             selector: '#quickProtocol',
-            lang: 'de',
-            height: 250,
+            language: 'de',
+            toolbar_drawer: 'sliding',
+            height: window.innerWidth < 640 ? 360 : 250,
             menubar: false,
             plugins: [
                 'advlist autolink lists link charmap',

@@ -418,6 +418,8 @@ class ThemeController extends Controller
             'ergebnisboards' => auth()->user()->can('view result boards')
                 ? \App\Models\Ergebnisboard::query()->sichtbarFuer(auth()->user())->where('theme_id', $theme->id)->withCount('karten')->latest('updated_at')->get()
                 : collect(),
+            'umfragen' => app(\App\Services\Umfragen\UmfrageService::class)->fuerThema($theme, auth()->user()),
+            'darfUmfrageAnlegen' => auth()->user()->can('create', [\App\Models\Umfragen\Umfrage::class, $theme]),
         ]);
     }
 
@@ -827,7 +829,7 @@ class ThemeController extends Controller
 
         return redirect(url($groupname.'/themes#'.$theme->date->format('Ymd')))->with([
                'type'  => 'success',
-               'Meldung'=> 'Thema geschlossen',
+               'Meldung'=> 'Thema geschlossen.'.app(\App\Services\Umfragen\UmfrageService::class)->abschlussHinweis($theme),
            ]);
     }
 

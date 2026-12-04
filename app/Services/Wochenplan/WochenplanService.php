@@ -2,6 +2,7 @@
 
 namespace App\Services\Wochenplan;
 
+use App\Events\Wochenplan\WpKinderplanAngelegt;
 use App\Exceptions\VersionKonfliktException;
 use App\Jobs\Wochenplan\WpPlanAblageEntfernen;
 use App\Models\Klasse;
@@ -281,6 +282,45 @@ class WochenplanService
         return $neu;
     }
 
+    /** Anzahl der Kalenderwochen, die ein Zeitraum berührt (mindestens 1). */
+    public static function wochenAnzahl(?Carbon $von, ?Carbon $bis): int
+    {
+        if (! $von || ! $bis || $bis->lt($von)) {
+            return 1;
+        }
+
+        return max(1, intdiv((int) $von->copy()->startOfWeek()->diffInDays($bis->copy()->startOfWeek(), true), 7) + 1);
+    }
+
+    /**
+     * Name für den fortgeschriebenen Plan: „KW 48“ → „KW 49“ (auch „KW 48/49“, „Kw.48“ und über den
+     * Jahreswechsel), „3. Wochenplan“ → „4. Wochenplan“. Alles andere bleibt unverändert.
+     */
+    public static function nameFortschreiben(string $name, ?Carbon $alterStart, int $wochen): string
+    {
+        $jahr = (int) ($alterStart ?? now())->isoWeekYear;
+        $kw = function (string $nummer) use ($jahr, $wochen): string {
+            $n = (int) $nummer;
+            if ($n < 1 || $n > 53) {
+                return $nummer;
+            }
+
+            return (string) Carbon::now()->setISODate($jahr, $n, 1)->addWeeks($wochen)->isoWeek;
+        };
+
+        $name = preg_replace_callback(
+            '/\b(KW\.?)(\s*)(\d{1,2})(?:(\s*[\/–-]\s*)(\d{1,2}))?\b/iu',
+            fn ($m) => $m[1].$m[2].$kw($m[3]).(isset($m[5]) && $m[5] !== '' ? $m[4].$kw($m[5]) : ''),
+            $name
+        ) ?? $name;
+
+        return preg_replace_callback(
+            '/^(\s*)(\d{1,3})(\.\s*(?:Wochen|Arbeits)[- ]?plan)/iu',
+            fn ($m) => $m[1].((int) $m[2] + 1).$m[3],
+            $name
+        ) ?? $name;
+    }
+
     /** Speichert einen Plan als Vorlage (ohne Klasse und Kind). */
     public function alsVorlageSpeichern(WpPlan $plan, string $name, User $user): WpPlan
     {
@@ -302,7 +342,7 @@ class WochenplanService
      */
     public function kinderplanErstellen(WpPlan $klassenplan, Schueler $schueler, ?int $formatvorlageId = null, ?int $niveau = null, ?User $user = null): WpPlan
     {
-        return DB::transaction(function () use ($klassenplan, $schueler, $formatvorlageId, $niveau, $user) {
+        $kind = DB::transaction(function () use ($klassenplan, $schueler, $formatvorlageId, $niveau, $user) {
             $zuordnung = [];
             $kind = $this->duplizieren($klassenplan, [
                 'klasse_id' => null,
@@ -323,6 +363,11 @@ class WochenplanService
 
             return $kind;
         });
+
+        // Angepasste Arbeitsblätter: fehlende Fassungen für Profilkinder nachziehen
+        WpKinderplanAngelegt::dispatch($kind);
+
+        return $kind;
     }
 
     public function passtZuNiveau(WpAufgabe $aufgabe, ?int $niveau): bool
@@ -331,16 +376,19 @@ class WochenplanService
     }
 
     /**
-     * „Nächste Woche fortschreiben“: Kopie mit um eine Woche verschobenem Zeitraum,
-     * optional mit allen Kinderplänen (inkl. ihrer individuellen Aufgaben).
+     * „Nächste Woche fortschreiben“: Kopie direkt im Anschluss – um so viele Wochen verschoben,
+     * wie der Plan umfasst (Zweiwochenplan → zwei Wochen) –, optional mit allen Kinderplänen
+     * (inkl. ihrer individuellen Aufgaben). Kalenderwoche und Plan-Nummer im Namen werden mitgezählt.
      */
     public function fortschreiben(WpPlan $plan, bool $mitKinderplaenen, User $user): WpPlan
     {
         return DB::transaction(function () use ($plan, $mitKinderplaenen, $user) {
             $zuordnung = [];
+            $wochen = self::wochenAnzahl($plan->gueltig_von, $plan->gueltig_bis);
             $neu = $this->duplizieren($plan, [
-                'gueltig_von' => $plan->gueltig_von->copy()->addWeek(),
-                'gueltig_bis' => $plan->gueltig_bis->copy()->addWeek(),
+                'gueltig_von' => $plan->gueltig_von->copy()->addWeeks($wochen),
+                'gueltig_bis' => $plan->gueltig_bis->copy()->addWeeks($wochen),
+                'name' => self::nameFortschreiben($plan->name, $plan->gueltig_von, $wochen),
             ], $user, $zuordnung);
 
             if ($plan->isKlassenplan() && $mitKinderplaenen) {
@@ -396,6 +444,48 @@ class WochenplanService
         return $planFach;
     }
 
+    /** Freies Feld: Fach ohne Katalog-Fach, nur mit eigenem Namen und/oder Symbol (z. B. „⭐🎄🎁“). */
+    public function freiesFeldHinzufuegen(WpPlan $plan, ?string $name, ?string $symbol): WpPlanFach
+    {
+        $name = $this->leerZuNull($name);
+        $symbol = $this->leerZuNull($symbol);
+        if ($name === null && $symbol === null) {
+            throw ValidationException::withMessages(['custom_name' => 'Bitte einen Namen oder ein Symbol angeben.']);
+        }
+
+        $planFach = $plan->planFaecher()->create([
+            'wp_fach_id' => null,
+            'custom_name' => $name,
+            'symbol' => $symbol,
+            'sort_order' => ($plan->planFaecher()->max('sort_order') ?? -1) + 1,
+        ]);
+        $this->geaendert($plan);
+
+        return $planFach;
+    }
+
+    /** Name und Symbol eines Plan-Fachs ändern (bei Katalog-Fächern: leerer Name = Katalog-Name). */
+    public function fachAendern(WpPlanFach $planFach, array $daten): WpPlanFach
+    {
+        $name = array_key_exists('custom_name', $daten) ? $this->leerZuNull($daten['custom_name']) : $planFach->custom_name;
+        $symbol = array_key_exists('symbol', $daten) ? $this->leerZuNull($daten['symbol']) : $planFach->symbol;
+        if ($planFach->istFrei() && $name === null && $symbol === null) {
+            throw ValidationException::withMessages(['custom_name' => 'Ein freies Feld braucht einen Namen oder ein Symbol.']);
+        }
+
+        $planFach->update(['custom_name' => $name, 'symbol' => $symbol]);
+        $this->geaendert($planFach->plan);
+
+        return $planFach;
+    }
+
+    private function leerZuNull(?string $wert): ?string
+    {
+        $wert = trim((string) $wert);
+
+        return $wert === '' ? null : $wert;
+    }
+
     public function fachEntfernen(WpPlanFach $planFach): void
     {
         $plan = $planFach->plan;
@@ -424,9 +514,12 @@ class WochenplanService
     {
         $aufgabe = $planFach->aufgaben()->create([
             'aufgabe' => trim($daten['aufgabe']),
+            'symbol' => WpAufgabe::symbolBereinigen($daten['symbol'] ?? null),
             'dauer' => $daten['dauer'] ?? null,
             'niveau' => $daten['niveau'] ?? null,
             'link' => $daten['link'] ?? null,
+            'freiwillig' => (bool) ($daten['freiwillig'] ?? false),
+            'freiarbeit' => (bool) ($daten['freiarbeit'] ?? false),
             'paed_diary_task_id' => $daten['paed_diary_task_id'] ?? null,
             'sort_order' => ($planFach->aufgaben()->max('sort_order') ?? -1) + 1,
         ]);
@@ -437,9 +530,12 @@ class WochenplanService
 
     public function aufgabeAendern(WpAufgabe $aufgabe, array $daten): WpAufgabe
     {
-        $felder = array_intersect_key($daten, array_flip(['aufgabe', 'dauer', 'niveau', 'link']));
+        $felder = array_intersect_key($daten, array_flip(['aufgabe', 'symbol', 'dauer', 'niveau', 'link', 'freiwillig', 'freiarbeit']));
         if (isset($felder['aufgabe'])) {
             $felder['aufgabe'] = trim($felder['aufgabe']);
+        }
+        if (array_key_exists('symbol', $felder)) {
+            $felder['symbol'] = WpAufgabe::symbolBereinigen($felder['symbol']);
         }
         $aufgabe->fill($felder);
 
@@ -510,10 +606,11 @@ class WochenplanService
         $this->geaendert($plan);
     }
 
-    public function uebungAnlegen(WpPlan $plan, string $text): WpTaeglicheUebung
+    public function uebungAnlegen(WpPlan $plan, string $text, ?string $kuerzel = null): WpTaeglicheUebung
     {
         $uebung = $plan->taeglicheUebungen()->create([
             'aufgabe' => trim($text),
+            'kuerzel' => $this->leerZuNull($kuerzel),
             'sort_order' => ($plan->taeglicheUebungen()->max('sort_order') ?? -1) + 1,
         ]);
         $this->geaendert($plan);
@@ -521,9 +618,9 @@ class WochenplanService
         return $uebung;
     }
 
-    public function uebungAendern(WpTaeglicheUebung $uebung, string $text): void
+    public function uebungAendern(WpTaeglicheUebung $uebung, string $text, ?string $kuerzel = null): void
     {
-        $uebung->update(['aufgabe' => trim($text)]);
+        $uebung->update(['aufgabe' => trim($text), 'kuerzel' => $this->leerZuNull($kuerzel)]);
         $this->geaendert($uebung->plan);
     }
 
@@ -562,22 +659,23 @@ class WochenplanService
         $summe = ['neu' => 0, 'aktualisiert' => 0, 'angepasst' => 0, 'entfallen' => 0, 'eigene' => 0, 'unveraendert' => 0];
         $faecher = [];
 
-        $fachIds = $eltern->planFaecher->pluck('wp_fach_id')
-            ->merge($kind->planFaecher->pluck('wp_fach_id'))
-            ->filter()->unique();
+        $schluessel = $eltern->planFaecher->map(fn ($pf) => $this->fachSchluessel($pf))
+            ->merge($kind->planFaecher->map(fn ($pf) => $this->fachSchluessel($pf)))
+            ->unique();
         if ($fachId !== null) {
-            $fachIds = $fachIds->filter(fn ($id) => (int) $id === $fachId);
+            $schluessel = $schluessel->filter(fn ($k) => $k === 'fach:'.$fachId);
         }
 
-        foreach ($fachIds as $fid) {
-            $elternFach = $eltern->planFaecher->firstWhere('wp_fach_id', $fid);
-            $kindFach = $kind->planFaecher->firstWhere('wp_fach_id', $fid);
+        foreach ($schluessel as $key) {
+            $elternFach = $eltern->planFaecher->first(fn ($pf) => $this->fachSchluessel($pf) === $key);
+            $kindFach = $kind->planFaecher->first(fn ($pf) => $this->fachSchluessel($pf) === $key);
             $elternAufgaben = $elternFach ? $elternFach->aufgaben->filter(fn ($a) => $this->passtZuNiveau($a, $kind->niveau)) : collect();
             $kindAufgaben = $kindFach ? $kindFach->aufgaben : collect();
             $elternIds = $elternFach ? $elternFach->aufgaben->pluck('id')->all() : [];
 
             $eintrag = [
-                'wp_fach_id' => (int) $fid,
+                'schluessel' => $key,
+                'wp_fach_id' => ($elternFach ?? $kindFach)?->wp_fach_id,
                 'name' => ($elternFach ?? $kindFach)?->display_name,
                 'neu' => [], 'aktualisiert' => [], 'angepasst' => [], 'entfallen' => [], 'eigene' => [], 'unveraendert' => 0,
             ];
@@ -628,14 +726,16 @@ class WochenplanService
             $eltern->load('planFaecher.aufgaben');
 
             foreach ($eltern->planFaecher as $elternFach) {
-                if (! $elternFach->wp_fach_id || ($fachId !== null && (int) $elternFach->wp_fach_id !== $fachId)) {
+                if ($fachId !== null && (int) $elternFach->wp_fach_id !== $fachId) {
                     continue;
                 }
 
-                $kindFach = $kind->planFaecher->firstWhere('wp_fach_id', $elternFach->wp_fach_id)
+                $key = $this->fachSchluessel($elternFach);
+                $kindFach = $kind->planFaecher->first(fn ($pf) => $this->fachSchluessel($pf) === $key)
                     ?? $kind->planFaecher()->create([
                         'wp_fach_id' => $elternFach->wp_fach_id,
                         'custom_name' => $elternFach->custom_name,
+                        'symbol' => $elternFach->symbol,
                         'sort_order' => $elternFach->sort_order,
                     ])->setRelation('aufgaben', collect());
 
@@ -657,9 +757,12 @@ class WochenplanService
                     $ka = $kindAufgaben->firstWhere('synced_from_id', $ea->id);
                     $werte = [
                         'aufgabe' => $ea->aufgabe,
+                        'symbol' => $ea->symbol,
                         'dauer' => $ea->dauer,
                         'niveau' => $ea->niveau,
                         'link' => $ea->link,
+                        'freiwillig' => (bool) $ea->freiwillig,
+                        'freiarbeit' => (bool) $ea->freiarbeit,
                         'sort_order' => $ea->sort_order,
                     ];
                     if (! $ka) {
@@ -672,9 +775,9 @@ class WochenplanService
 
             // Fächer, die es im Klassenplan nicht mehr gibt: nur synchronisierte Aufgaben entfernen
             if ($fachId === null) {
-                $elternFachIds = $eltern->planFaecher->pluck('wp_fach_id')->filter()->all();
+                $elternSchluessel = $eltern->planFaecher->map(fn ($pf) => $this->fachSchluessel($pf))->all();
                 foreach ($kind->planFaecher as $kf) {
-                    if ($kf->wp_fach_id && ! in_array($kf->wp_fach_id, $elternFachIds)) {
+                    if (! in_array($this->fachSchluessel($kf), $elternSchluessel, true)) {
                         $kf->aufgaben()->whereNotNull('synced_from_id')->delete();
                     }
                 }
@@ -698,16 +801,43 @@ class WochenplanService
     private function unterscheidet(WpAufgabe $a, WpAufgabe $b): bool
     {
         return $a->aufgabe !== $b->aufgabe
+            || (string) $a->symbol !== (string) $b->symbol
             || (string) $a->dauer !== (string) $b->dauer
             || (int) $a->niveau !== (int) $b->niveau
-            || (string) $a->link !== (string) $b->link;
+            || (string) $a->link !== (string) $b->link
+            || (bool) $a->freiwillig !== (bool) $b->freiwillig
+            || (bool) $a->freiarbeit !== (bool) $b->freiarbeit;
+    }
+
+    /** Katalog-Fächer werden über ihr Fach zugeordnet, freie Felder über Name bzw. Symbol. */
+    private function fachSchluessel(WpPlanFach $pf): string
+    {
+        if ($pf->wp_fach_id) {
+            return 'fach:'.$pf->wp_fach_id;
+        }
+
+        return 'frei:'.mb_strtolower(trim((string) ($pf->custom_name ?? $pf->symbol)));
     }
 
     // ─── Arbeitsblätter ───────────────────────────────────────────────────────
 
+    /**
+     * Entfernt ein Arbeitsblatt. Angepasste Fassungen, die es in Kinderplänen ersetzen
+     * (`ersetzt_wp_datei_id`), werden auf demselben Weg entfernt (→ `_gelöscht/`).
+     */
     public function dateiEntfernen(WpDatei $datei): void
     {
         $plan = $datei->plan;
+
+        WpDatei::with('plan')->where('ersetzt_wp_datei_id', $datei->id)->get()
+            ->each(function (WpDatei $fassung) {
+                $kinderplan = $fassung->plan;
+                $this->ablage->dateiEntfernen($fassung);
+                if ($kinderplan) {
+                    $this->geaendert($kinderplan);
+                }
+            });
+
         $this->ablage->dateiEntfernen($datei);
         $this->geaendert($plan);
     }
@@ -746,6 +876,7 @@ class WochenplanService
             'gueltig_von' => $plan->gueltig_von?->toDateString(),
             'gueltig_bis' => $plan->gueltig_bis?->toDateString(),
             'zeitraum' => $plan->zeitraum,
+            'wochen' => self::wochenAnzahl($plan->gueltig_von, $plan->gueltig_bis),
             'klasse_id' => $plan->klasse_id,
             'klasse' => $plan->klasse?->name ?? $plan->schueler?->klasse?->name,
             'schueler' => $plan->schueler ? [
@@ -762,12 +893,17 @@ class WochenplanService
             'faecher' => $plan->planFaecher->map(fn (WpPlanFach $pf) => [
                 'id' => $pf->id,
                 'wp_fach_id' => $pf->wp_fach_id,
+                'frei' => $pf->istFrei(),
                 'name' => $pf->display_name,
-                'symbol' => $pf->fach?->symbol_html ?? '',
+                'custom_name' => $pf->custom_name,
+                'katalog_name' => $pf->fach?->name,
+                'eigenes_symbol' => $pf->symbol,
+                'symbol' => $pf->symbol_html,
                 'aufgaben' => $pf->aufgaben->map(fn (WpAufgabe $a) => $this->aufgabeArray($a))->values(),
             ])->values(),
-            'uebungen' => $plan->taeglicheUebungen->map(fn ($u) => ['id' => $u->id, 'aufgabe' => $u->aufgabe])->values(),
+            'uebungen' => $plan->taeglicheUebungen->map(fn ($u) => ['id' => $u->id, 'aufgabe' => $u->aufgabe, 'kuerzel' => $u->kuerzel])->values(),
             'dateien' => $plan->alleDateien()->map(fn (WpDatei $d) => $this->dateiArray($d))->values(),
+            'arbeitsblaetter' => $this->arbeitsblaetterInfo($plan, $user, $darfBearbeiten),
             'kinderplaene' => $plan->kinderPlaene->sortBy(fn ($k) => $k->schueler?->nachname)->map(fn (WpPlan $k) => [
                 'id' => $k->id,
                 'name' => trim(($k->schueler?->vorname ?? '').' '.($k->schueler?->nachname ?? '')),
@@ -792,9 +928,12 @@ class WochenplanService
             'id' => $a->id,
             'wp_plan_fach_id' => $a->wp_plan_fach_id,
             'aufgabe' => $a->aufgabe,
+            'symbol' => $a->symbol,
             'dauer' => $a->dauer,
             'niveau' => $a->niveau,
             'link' => $a->link,
+            'freiwillig' => (bool) $a->freiwillig,
+            'freiarbeit' => (bool) $a->freiarbeit,
             'synchron' => $a->isSynced(),
             'angepasst' => (bool) $a->angepasst,
             'eigene' => $a->synced_from_id === null,
@@ -805,9 +944,24 @@ class WochenplanService
         ];
     }
 
+    /** Angepasste Arbeitsblätter im Editor: Abzeichen je Datei und ob der Knopf „anpassen“ erscheint. */
+    private function arbeitsblaetterInfo(WpPlan $plan, User $user, bool $darfBearbeiten): array
+    {
+        $darf = $darfBearbeiten && $plan->isKlassenplan() && $user->can('create', \App\Models\Arbeitsblaetter\AngepasstesBlatt::class);
+
+        return [
+            'aktiv' => $darf,
+            'dateien' => $plan->isKlassenplan() ? app(\App\Services\Arbeitsblaetter\AbWochenplanService::class)->dateiInfos($plan) : (object) [],
+        ];
+    }
+
     public function dateiArray(WpDatei $d): array
     {
         return [
+            'angepasst' => (bool) $d->ab_fassung_id,
+            'original_id' => $d->ersetzt_wp_datei_id,
+            'original_url' => $d->ersetzt_wp_datei_id ? route('wp.dateien.show', $d->ersetzt_wp_datei_id) : null,
+            'anpassen_url' => $d->plan && $d->plan->isKlassenplan() ? route('wp.dateien.anpassen', [$d->wp_plan_id, $d->id]) : null,
             'id' => $d->id,
             'name' => $d->name,
             'mime_type' => $d->mime_type,

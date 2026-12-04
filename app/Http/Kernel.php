@@ -105,5 +105,6 @@ class Kernel extends HttpKernel
         'api.staff' => \App\Http\Middleware\EnsureStaffToken::class,
         'api.student' => \App\Http\Middleware\EnsureStudentGradingToken::class,
         'etag' => \App\Http\Middleware\SetETag::class,
+        'ab.geraet' => \App\Http\Middleware\AbGeraetAuth::class,
     ];
 }

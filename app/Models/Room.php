@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -16,6 +17,12 @@ class Room extends Model
     use SoftDeletes;
 
     protected $fillable = ['name', 'room_number', 'indiware_shortname', 'feed_token', 'feed_expires_at', 'bookable'];
+
+    /** @var array<string, array{typ: ?string, bis: int}> A/B-Woche je Montag (kurzer Prozess-Cache) */
+    protected static array $wochenTypen = [];
+
+    /** Heutige Buchungen (je Instanz, für Frei/Belegt und nächste Belegung) */
+    protected ?Collection $heuteGeladen = null;
 
     protected $casts = [
         'feed_expires_at' => 'datetime',
@@ -84,126 +91,189 @@ class Room extends Model
     }
 
     /**
-     * Prüft ob es eine Kollision mit einer neuen Buchung gibt
+     * Prüft, ob eine neue Buchung mit einer bestehenden kollidiert, und liefert die erste Kollision.
+     *
+     * Mit Datum (Einzeltermin): Einzeltermine des Tages und wiederkehrende Buchungen des Wochentags,
+     * die in der A/B-Woche des Datums stattfinden ($week, sonst laut Vertretungsplan; unbekannte
+     * Woche → A- und B-Buchungen zählen). VP-Stornierungen geben den Raum frei – wie in der Raumsuche.
+     *
+     * Ohne Datum (wiederkehrende Buchung): wiederkehrende Buchungen des Wochentags – „jede Woche“
+     * ($week = null) kollidiert mit A-, B- und wöchentlichen Buchungen – sowie künftige manuelle
+     * Einzeltermine an diesem Wochentag in einer passenden Woche.
+     *
+     * $ohneIds: Buchungen, die bewusst nicht zählen (überschriebener Serientermin, bestehende Überlagerungen).
      */
-    public function hasBookingCollision($start, $end, $weekday = null, $date = null, $week = null, $excludeBookingId = null)
+    public function hasBookingCollision($start, $end, $weekday = null, $date = null, $week = null, $excludeBookingId = null, array $ohneIds = [])
     {
-        $startTime = Carbon::parse($start);
-        $endTime = Carbon::parse($end);
+        $von = Carbon::parse($start)->format('H:i');
+        $bis = Carbon::parse($end)->format('H:i');
+        $week = in_array($week, ['A', 'B'], true) ? $week : null;
 
-        $query = $this->bookings()
-            ->where('id', '!=', $excludeBookingId ?? 0)
-            ->where('cancelled', false); // Stornierungen nie als Konflikt werten
+        $ueberschneidet = fn (RoomBooking $b) => $von < self::uhrzeit($b->end) && $bis > self::uhrzeit($b->start);
 
         if ($date) {
-            // Prüfe individuelle Buchungen für dieses Datum
-            $query->where(function($q) use ($date, $weekday, $week) {
-                $q->where(function($subQ) use ($date) {
-                    $subQ->where('is_recurring', false)
-                         ->whereDate('booking_date', $date->format('Y-m-d'));
-                })
-                ->orWhere(function($subQ) use ($weekday, $week) {
-                    $subQ->where('is_recurring', true)
-                         ->where('weekday', $weekday)
-                         ->where(function($weekQ) use ($week) {
-                             $weekQ->whereNull('week')
-                                   ->orWhere('week', $week);
-                         });
-                });
-            });
-        } else {
-            // Prüfe wiederkehrende Buchungen
-            $query->where('is_recurring', true)
-                  ->where('weekday', $weekday)
-                  ->where(function($q) use ($week) {
-                      $q->whereNull('week')->orWhere('week', $week);
-                  });
+            $datum = Carbon::parse($date)->startOfDay();
+
+            return $this->buchungenAm($datum, $week ?? self::wochenTypAm($datum), $excludeBookingId)
+                ->reject(fn (RoomBooking $b) => in_array($b->id, $ohneIds))
+                ->first($ueberschneidet);
         }
 
-        $bookings = $query->get();
+        $wiederkehrend = $this->bookings()
+            ->where('id', '!=', $excludeBookingId ?? 0)
+            ->where('cancelled', false)
+            ->where('is_recurring', true)
+            ->where('weekday', $weekday)
+            ->when($ohneIds !== [], fn ($q) => $q->whereNotIn('id', $ohneIds))
+            ->when($week !== null, fn ($q) => $q->where(fn ($w) => $w->whereNull('week')->orWhere('week', $week)))
+            ->get()
+            ->sortBy(fn (RoomBooking $b) => self::uhrzeit($b->start))
+            ->first($ueberschneidet);
 
-        foreach ($bookings as $booking) {
-            $bookingStart = Carbon::parse($booking->start);
-            $bookingEnd = Carbon::parse($booking->end);
-
-            // Prüfe Überschneidung
-            if ($startTime->lt($bookingEnd) && $endTime->gt($bookingStart)) {
-                return $booking;
-            }
+        if ($wiederkehrend) {
+            return $wiederkehrend;
         }
 
-        return null;
+        // Künftige Einzeltermine an diesem Wochentag (VP-Einträge sind kurzfristig und werden übersteuert)
+        return $this->bookings()
+            ->where('id', '!=', $excludeBookingId ?? 0)
+            ->where('cancelled', false)
+            ->where('is_recurring', false)
+            ->where(fn ($q) => $q->whereNull('source')->orWhere('source', '!=', 'indiware_vp'))
+            ->when($ohneIds !== [], fn ($q) => $q->whereNotIn('id', $ohneIds))
+            ->whereDate('booking_date', '>=', Carbon::today()->toDateString())
+            ->orderBy('booking_date')
+            ->get()
+            ->filter(fn (RoomBooking $b) => $b->booking_date && $b->booking_date->dayOfWeek == $weekday)
+            ->filter(function (RoomBooking $b) use ($week) {
+                $typ = $week === null ? null : self::wochenTypAm($b->booking_date);
+
+                return $week === null || $typ === null || $typ === $week;
+            })
+            ->first($ueberschneidet);
+    }
+
+    /**
+     * Künftige Einzeltermine, die eine wiederkehrende Buchung schon jetzt überlagern
+     * (z. B. „für dieses Datum überschrieben“). Beim Bearbeiten der Serie dürfen sie nicht blockieren.
+     *
+     * @return int[]
+     */
+    public function ueberlagerndeEinzeltermine(RoomBooking $serie): array
+    {
+        if (!$serie->is_recurring) {
+            return [];
+        }
+
+        $von = self::uhrzeit($serie->start);
+        $bis = self::uhrzeit($serie->end);
+
+        return $this->bookings()
+            ->where('is_recurring', false)
+            ->where('cancelled', false)
+            ->whereDate('booking_date', '>=', Carbon::today()->toDateString())
+            ->get()
+            ->filter(fn (RoomBooking $b) => $b->booking_date && $b->booking_date->dayOfWeek == $serie->weekday)
+            ->filter(fn (RoomBooking $b) => $von < self::uhrzeit($b->end) && $bis > self::uhrzeit($b->start))
+            ->filter(function (RoomBooking $b) use ($serie) {
+                $typ = $serie->week === null ? null : self::wochenTypAm($b->booking_date);
+
+                return $serie->week === null || $typ === null || $typ === $serie->week;
+            })
+            ->pluck('id')
+            ->all();
+    }
+
+    /**
+     * Aktive Buchungen, die an einem Datum stattfinden (nach Startzeit sortiert):
+     * Einzeltermine des Tages und wiederkehrende Buchungen inkl. A/B-Woche
+     * (unbekannte Woche → beide Wochen), ohne stornierte und ohne vom Vertretungsplan freigegebene.
+     */
+    public function buchungenAm(Carbon $datum, ?string $wochenTyp = null, $excludeBookingId = null): Collection
+    {
+        $datum = $datum->copy()->startOfDay();
+
+        $buchungen = $this->bookings()
+            ->where('id', '!=', $excludeBookingId ?? 0)
+            ->where(function ($q) use ($datum) {
+                $q->where(fn ($e) => $e->where('is_recurring', false)->whereDate('booking_date', $datum->toDateString()))
+                    ->orWhere(fn ($w) => $w->where('is_recurring', true)->where('weekday', $datum->dayOfWeek));
+            })
+            ->get();
+
+        $stornos = $buchungen->filter(fn (RoomBooking $b) => $b->cancelled && $b->source === 'indiware_vp');
+
+        return $buchungen
+            ->reject(fn (RoomBooking $b) => $b->cancelled)
+            ->filter(fn (RoomBooking $b) => !$b->is_recurring || $wochenTyp === null
+                || $b->week === null || $b->week === $wochenTyp)
+            ->reject(fn (RoomBooking $b) => $b->is_recurring && $stornos->contains(
+                fn (RoomBooking $s) => self::uhrzeit($s->start) === self::uhrzeit($b->start)
+                    && self::uhrzeit($s->end) === self::uhrzeit($b->end)
+            ))
+            ->sortBy(fn (RoomBooking $b) => self::uhrzeit($b->start))
+            ->values();
+    }
+
+    /** A/B-Woche eines Datums laut Vertretungsplan (null = nicht hinterlegt), je Anfrage zwischengespeichert. */
+    public static function wochenTypAm(Carbon $datum): ?string
+    {
+        $montag = $datum->copy()->startOfWeek()->toDateString();
+
+        // Kurz zwischenspeichern: in einer Anfrage oft gebraucht, in langlebigen Workern nicht veralten lassen
+        $eintrag = self::$wochenTypen[$montag] ?? null;
+        if ($eintrag === null || $eintrag['bis'] < time()) {
+            $eintrag = self::$wochenTypen[$montag] = [
+                'typ' => VertretungsplanWeek::query()->whereDate('week', $montag)->value('type'),
+                'bis' => time() + 60,
+            ];
+        }
+
+        return $eintrag['typ'];
+    }
+
+    /** Zwischenspeicher leeren (Tests, nach VP-Import). */
+    public static function wochenTypenVergessen(): void
+    {
+        self::$wochenTypen = [];
+    }
+
+    protected static function uhrzeit($wert): string
+    {
+        return Carbon::parse($wert)->format('H:i');
+    }
+
+    /** Heute gerade aktive Buchung (null = Raum ist frei). */
+    public function aktuelleBuchung(): ?RoomBooking
+    {
+        $jetzt = Carbon::now()->format('H:i');
+
+        return $this->heutigeBuchungen()
+            ->first(fn (RoomBooking $b) => self::uhrzeit($b->start) <= $jetzt && $jetzt < self::uhrzeit($b->end));
     }
 
     public function availability() : Attribute
     {
-        return new Attribute(
-            get: function () {
-                $now = Carbon::now();
-                $today = $now->copy()->startOfDay();
-
-                // Prüfe wiederkehrende Buchungen
-                if ($this->hasBooking($now->format('N'), $now->format('H:i'))){
-                    return false;
-                }
-
-                // Prüfe individuelle Buchungen für heute
-                $individualBooking = $this->bookings()
-                    ->where('is_recurring', false)
-                    ->whereDate('booking_date', $today)
-                    ->get()
-                    ->first(function ($booking) use ($now) {
-                        $start = Carbon::parse($booking->start);
-                        $end = Carbon::parse($booking->end);
-                        return $now->betweenIncluded($start, $end) && !$now->eq($end);
-                    });
-
-                if ($individualBooking) {
-                    return false;
-                }
-
-                return true;
-            }
-        );
+        return new Attribute(get: fn () => $this->aktuelleBuchung() === null);
     }
 
-    public function nextBooking()
+    /** Nächste Buchung, die heute noch beginnt (null = heute nichts mehr). */
+    public function nextBooking(): ?RoomBooking
     {
-        $bookings = Cache::remember('bookings_'.$this->name, 6, function (){
-            return $this->bookings->sortBy('start');
-        });
+        $jetzt = Carbon::now()->format('H:i');
 
-        $week = Cache::remember('vp_week', ((int) Carbon::now()->endOfWeek()->diffInSeconds(null, true)), function (){
-            return VertretungsplanWeek::where('week', Carbon::now()->startOfWeek())->first();
-        });
+        return $this->heutigeBuchungen()
+            ->first(fn (RoomBooking $b) => self::uhrzeit($b->start) > $jetzt);
+    }
 
-        $now = Carbon::now();
-        $today = $now->copy()->startOfDay();
+    protected function heutigeBuchungen(): Collection
+    {
+        if ($this->heuteGeladen === null) {
+            $heute = Carbon::today();
+            $this->heuteGeladen = $this->buchungenAm($heute, self::wochenTypAm($heute));
+        }
 
-        $booking = $bookings->filter(function ($booking) use ($week, $now, $today){
-            // Individuelle Buchung heute
-            if (!$booking->is_recurring && $booking->booking_date) {
-                if ($booking->booking_date->isSameDay($today)) {
-                    $start = Carbon::parse($booking->start);
-                    if ($start->gt($now)) {
-                        return true;
-                    }
-                }
-                return false;
-            }
-
-            // Wiederkehrende Buchung
-            if ($booking->is_recurring && $booking->weekday == $now->dayOfWeek){
-                $start = Carbon::parse($booking->start);
-                if ($start->gt($now) && ($booking->week == null || $week->week == $booking->week)) {
-                    return true;
-                }
-            }
-
-            return false;
-        });
-
-        return $booking->first();
+        return $this->heuteGeladen;
     }
 
     /**

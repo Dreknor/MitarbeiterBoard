@@ -16,7 +16,7 @@
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
-                    <h3 class="text-lg font-bold truncate text-gray-900">
+                    <h3 class="text-lg font-bold break-words min-w-0 text-gray-900">
                         <a href="{{ route('meetings.show', $meeting) }}" class="hover:underline">{{ $meeting->title }}</a>
                     </h3>
                     @if($isCancelled)
@@ -140,13 +140,14 @@
                     <i class="far fa-edit"></i> Anwesenheit
                 </a>
             @endif
-            <button type="button" class="mtg-btn mtg-btn-success mtg-btn-sm" @click="showAddTheme = true">
+            <button type="button" class="mtg-btn mtg-btn-primary mtg-btn-sm" @click="showAddTheme = true">
                 <i class="fas fa-plus"></i> Thema
             </button>
             <button type="button" class="mtg-btn mtg-btn-secondary mtg-btn-sm" @click="showTasks = true">
                 <i class="fas fa-user-tag"></i> Aufgaben &amp; Rollen
             </button>
-            <form action="{{ route('meetings.assignThemes', ['group' => $group->name, 'meeting' => $meeting->id]) }}" method="POST" class="inline">
+            <form action="{{ route('meetings.assignThemes', ['group' => $group->name, 'meeting' => $meeting->id]) }}" method="POST" class="inline"
+                  onsubmit="return confirm('Alle offenen Themen der Gruppe mit dem Datum dieses Meetings ({{ $meeting->date->format('d.m.Y') }}) auf die Agenda setzen?');">
                 @csrf
                 <button type="submit" class="mtg-btn mtg-btn-secondary mtg-btn-sm">
                     <i class="fas fa-layer-group"></i> Tages-Themen zuweisen

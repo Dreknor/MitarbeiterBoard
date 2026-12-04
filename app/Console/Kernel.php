@@ -44,6 +44,8 @@ class Kernel extends ConsoleKernel
         $schedule->call(fn () => app(\App\Services\Posts\PostService::class)->abgleichen())->hourly()->name('nachrichten-abgleich');
         $schedule->call(fn () => app(\App\Services\Posts\PostService::class)->erinnerungenVersenden())->dailyAt('07:10')->name('nachrichten-erinnerungen');
         $schedule->call(fn () => app(\App\Services\Posts\PostService::class)->abgelaufeneArchivieren())->dailyAt('01:30')->name('nachrichten-ablauf');
+        // Umfragen: Start geplanter Umfragen melden, einen Tag vor dem Ende an Fehlende erinnern
+        $schedule->call(fn () => app(\App\Services\Umfragen\UmfrageService::class)->faelligeBenachrichtigungen())->everyFiveMinutes()->name('umfragen-benachrichtigungen')->withoutOverlapping(10);
         // Ergebnisboards: Erinnerung an heute/morgen fällige Karten
         $schedule->call(fn () => app(\App\Services\Ergebnisboards\ErgebnisboardService::class)->erinnerungenVersenden())->dailyAt('07:20')->name('ergebnisboards-erinnerungen');
         // Boards: seit 90 Tagen gelöschte Karten endgültig entfernen
@@ -168,6 +170,22 @@ class Kernel extends ConsoleKernel
         $schedule->call(function () {
             app(\App\Services\Wochenplan\WpAblageService::class)->dateienPruefen();
         })->dailyAt('02:40')->name('wochenplan-dateien-pruefen')->withoutOverlapping();
+
+        // Angepasste Arbeitsblätter: hängende KI-Erkennungen nach 15 Minuten als Fehler markieren
+        // ohne Queue-Worker: Erkennungsaufträge, die keine geöffnete Seite angestoßen hat
+        $schedule->call(fn () => app(\App\Services\Arbeitsblaetter\AngepasstesBlattService::class)->ausstehendeErkennungenAusfuehren())
+            ->everyMinute()->name('arbeitsblaetter-erkennung-ausfuehren')->withoutOverlapping(20);
+        $schedule->call(fn () => app(\App\Services\Arbeitsblaetter\AngepasstesBlattService::class)->haengendeErkennungenBeenden())
+            ->everyFiveMinutes()->name('arbeitsblaetter-erkennung-haengt')->withoutOverlapping();
+
+        // Angepasste Arbeitsblätter: Blätter ohne Freigabe nach 90 Tagen melden (nicht löschen),
+        // ungenutzte Abbildungen entfernen
+        $schedule->call(function () {
+            $service = app(\App\Services\Arbeitsblaetter\AngepasstesBlattService::class);
+            $service->offeneEntwuerfeMelden();
+            $service->verwaisteAbbildungenBereinigen();
+            \App\Services\Arbeitsblaetter\Ki\KiProtokoll::bereinigen();
+        })->dailyAt('03:25')->name('arbeitsblaetter-aufraeumen')->withoutOverlapping();
 
         // Arbeitspaket 4.1: Prüfengine für Zeiterfassung, Dienstpläne & Vertragsänderungen (täglich um 03:00)
         $schedule->command('personal:audit-timesheets')

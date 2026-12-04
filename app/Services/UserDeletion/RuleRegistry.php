@@ -41,6 +41,7 @@ class RuleRegistry
         'audits.user_id',
         'pers_access_logs.resource_id',
         'ergebnis_board_zugriffe.berechtigter_id',
+        'ab_ki_verbrauch.user_id',
     ];
 
     /**
@@ -143,6 +144,11 @@ class RuleRegistry
             Rule::anonymize('Inhalte', 'Umfragen', 'surveys', 'created_by'),
             Rule::anonymize('Inhalte', 'Umfrage-Teilnahmen', 'survey_user_answers', 'user_id'),
             Rule::anonymize('Inhalte', 'Umfrage-Antworten', 'survey_answers', 'user_id'),
+            Rule::nullify('Inhalte', 'Umfragen (neu, angelegt)', 'umfragen', 'created_by'),
+            Rule::nullify('Inhalte', 'Umfragen (beendet von)', 'umfragen', 'beendet_von'),
+            Rule::nullify('Inhalte', 'Umfragen (Texte geändert von)', 'umfragen', 'texte_geaendert_von'),
+            Rule::nullify('Inhalte', 'Umfrage-Antworten (namentlich)', 'umfrage_antworten', 'user_id'),
+            Rule::nullify('Inhalte', 'Umfrage-Teilnahmen (zählen weiter)', 'umfrage_teilnahmen', 'user_id'),
             Rule::anonymize('Inhalte', 'Terminlisten', 'listen', 'user_id'),
             Rule::nullify('Inhalte', 'Künftige Terminreservierungen', 'listen_termine', 'reserviert_fuer', 1,
                 fn (Builder $q) => $q->where('termin', '>=', now())),
@@ -205,6 +211,11 @@ class RuleRegistry
             Rule::anonymize('Pädagogik', 'Kommentare auf Boards', 'ergebnis_kommentare', 'user_id'),
             Rule::delete('Pädagogik', 'Punkte in Board-Abstimmungen', 'ergebnis_karten_stimmen', 'user_id'),
             Rule::anonymize('Pädagogik', 'Änderungsverlauf von Boards', 'ergebnis_board_verlauf', 'user_id'),
+            Rule::anonymize('Pädagogik', 'Angepasste Arbeitsblätter (erstellt von)', 'ab_blaetter', 'erstellt_von'),
+            Rule::anonymize('Pädagogik', 'Angepasste Arbeitsblätter (geprüft von)', 'ab_blaetter', 'geprueft_von'),
+            Rule::anonymize('Pädagogik', 'Angepasste Fassungen (erzeugt von)', 'ab_fassungen', 'erzeugt_von'),
+            Rule::anonymize('Pädagogik', 'Sehprofile (zuletzt geändert von)', 'ab_sehprofile', 'geaendert_von'),
+            Rule::nullify('Pädagogik', 'KI-Verbrauch der Arbeitsblätter', 'ab_ki_verbrauch', 'user_id'),
 
             // ── Personal: Bearbeiter-Verweise (die Person hat für andere gehandelt) ──
             Rule::anonymize('Personal (Bearbeiter)', 'Vertragsänderungen (geändert von)', 'contract_audits', 'changed_by'),

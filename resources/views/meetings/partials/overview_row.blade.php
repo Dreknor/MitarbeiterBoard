@@ -13,7 +13,7 @@
 
     <div class="flex-1 min-w-0 py-0.5">
         <div class="flex flex-wrap items-center gap-2 mb-1">
-            <h3 class="text-base font-bold text-gray-900 truncate group-hover:text-blue-700">{{ $meeting->title }}</h3>
+            <h3 class="text-base font-bold text-gray-900 break-words line-clamp-2 min-w-0 group-hover:text-blue-700">{{ $meeting->title }}</h3>
             @if($meeting->isFree())
                 <span class="mtg-badge mtg-badge-free"><i class="fas fa-globe"></i> Frei</span>
             @else

@@ -34,6 +34,14 @@
 </head>
 
 <body id="app-layout" @if(request()->segment(1) == 'paed-diary') class="paed-hide-sidebar" @endif>
+{{-- Tablet hochkant: Seitenleiste vor dem ersten Zeichnen einklappen (sonst blitzt sie auf), siehe sidebar.js --}}
+<script>
+    (function () {
+        var b = document.body, w = window.innerWidth, offen = false;
+        try { offen = sessionStorage.getItem('sidebar-tablet-offen') === '1'; } catch (e) {}
+        if (w >= 768 && w < 1024 && !offen && !b.classList.contains('paed-hide-sidebar')) b.classList.add('sidebar-collapsed');
+    })();
+</script>
 
 {{-- Layout-Wrapper: Sidebar + Hauptinhalt nebeneinander --}}
 <div id="app-wrapper">

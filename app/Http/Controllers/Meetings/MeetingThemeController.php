@@ -212,6 +212,8 @@ class MeetingThemeController extends Controller
             'types'        => \App\Models\Type::all(),
             'canEditTheme' => ! $theme->completed
                 && ($user->can('manage', $meeting) || (int) $theme->creator_id === (int) $user->id),
+            'umfragen'     => app(\App\Services\Umfragen\UmfrageService::class)->fuerThema($theme, $user),
+            'darfUmfrageAnlegen' => $user->can('create', [\App\Models\Umfragen\Umfrage::class, $theme]),
         ]);
     }
 
@@ -233,11 +235,7 @@ class MeetingThemeController extends Controller
             'protocol'   => $request->input('protocol'),
         ]);
 
-        if ($request->hasFile('files')) {
-            foreach ((array) $request->file('files') as $file) {
-                $protocol->addMedia($file)->toMediaCollection();
-            }
-        }
+        $protocol->dateienAnhaengen($request->file('files'));
 
         if ($theme->type?->type === 'Aufgabe' && (int) $theme->creator_id !== (int) $user->id && $theme->ersteller) {
             // Abonnenten werden bereits über Protocol::booted() benachrichtigt
@@ -258,7 +256,7 @@ class MeetingThemeController extends Controller
         return redirect()->route('meetings.themes.show', [$meeting, $theme])->with([
             'type'    => 'success',
             'Meldung' => (int) $request->input('completed') === 1
-                ? 'Protokoll gespeichert und Thema geschlossen.'
+                ? 'Protokoll gespeichert und Thema geschlossen.'.app(\App\Services\Umfragen\UmfrageService::class)->abschlussHinweis($theme)
                 : 'Protokoll gespeichert.',
         ]);
     }
@@ -309,10 +307,14 @@ class MeetingThemeController extends Controller
         }
 
         $protocol->update(['protocol' => $request->input('protocol')]);
+        $entfernt = $protocol->dateienEntfernen($request->input('dateien_entfernen'));
+        $neu      = $protocol->dateienAnhaengen($request->file('files'));
 
         return redirect()->route('meetings.themes.show', [$meeting, $theme])->with([
             'type'    => 'success',
-            'Meldung' => 'Protokoll aktualisiert.',
+            'Meldung' => 'Protokoll aktualisiert.'
+                .($neu ? ' '.$neu.' '.($neu === 1 ? 'Datei' : 'Dateien').' angehängt.' : '')
+                .($entfernt ? ' '.$entfernt.' '.($entfernt === 1 ? 'Datei' : 'Dateien').' entfernt.' : ''),
         ]);
     }
 }

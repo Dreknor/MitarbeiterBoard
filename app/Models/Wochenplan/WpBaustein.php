@@ -10,7 +10,7 @@ class WpBaustein extends Model
 {
     protected $table = 'wp_bausteine';
 
-    protected $fillable = ['wp_fach_id', 'klassenstufe', 'aufgabe', 'dauer', 'niveau', 'link', 'created_by'];
+    protected $fillable = ['wp_fach_id', 'klassenstufe', 'aufgabe', 'symbol', 'dauer', 'niveau', 'link', 'created_by'];
 
     protected $casts = [
         'klassenstufe' => 'integer',

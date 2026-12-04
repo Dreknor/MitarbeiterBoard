@@ -106,6 +106,7 @@ class WeeklyPlanApiController extends Controller
         return [
             'id' => $a['id'],
             'text' => $a['aufgabe'],
+            'symbol' => $a['symbol'] ?? null,
             'duration' => $a['dauer'],
             'level' => $a['niveau'],
             'link' => $a['link'],

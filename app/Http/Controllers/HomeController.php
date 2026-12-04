@@ -134,7 +134,8 @@ class HomeController extends Controller
             }
         }
 
-        $cards = auth()->user()->dashboardCards->filter(function ($value, $key) {
+        // Relation neu laden – sonst sehen neue Personen beim ersten Aufruf die eben angelegten Karten nicht
+        $cards = auth()->user()->load('dashboardCards')->dashboardCards->filter(function ($value, $key) {
             return $value->active;
         })->sortBy('col')->sortBy('row');
         $cards->load('dashboardCard');

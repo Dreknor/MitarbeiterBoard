@@ -50,7 +50,7 @@
                         <span class="mtg-badge mtg-badge-gray">Vergangen</span>
                     @endif
                 </div>
-                <h1 class="text-2xl font-bold leading-tight break-words text-gray-900">{{ $meeting->title }}</h1>
+                <h1 class="text-xl sm:text-2xl font-bold leading-tight break-words text-gray-900">{{ $meeting->title }}</h1>
                 <div class="mtg-meta mt-3">
                     <span><i class="far fa-calendar-alt"></i>{{ $meeting->date->locale('de')->isoFormat('dddd, D. MMMM YYYY') }}</span>
                     <span><i class="far fa-clock"></i>{{ $meeting->start_time }} – {{ $meeting->end_time }} Uhr</span>
@@ -66,7 +66,7 @@
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
                 @if($meeting->effectiveMeetingUrl())
                     <a href="{{ $meeting->effectiveMeetingUrl() }}" target="_blank" rel="noopener" class="mtg-btn mtg-btn-primary">
                         <i class="fas fa-video"></i> Beitreten
@@ -80,7 +80,7 @@
                             <i class="fas fa-ellipsis-v"></i>
                         </button>
                         <div x-show="more" x-transition.opacity style="display:none;"
-                             class="absolute right-0 mt-2 w-56 rounded-xl bg-white shadow-lg border border-gray-100 py-1 z-20 text-gray-700">
+                             class="mtg-dropdown absolute right-0 mt-2 w-56 rounded-xl bg-white shadow-lg border border-gray-100 py-1 z-20 text-gray-700">
                             @if(! $isCancelled)
                                 <form action="{{ route('meetings.details.cancel', $meeting) }}" method="POST"
                                       onsubmit="return confirm('Meeting wirklich absagen? Eine Raumbuchung wird freigegeben.');">
@@ -113,10 +113,10 @@
         </div>
     @endif
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
 
         {{-- Hauptspalte --}}
-        <div class="lg:col-span-2 space-y-6">
+        <div class="xl:col-span-2 space-y-6 min-w-0">
 
             @if($meeting->description)
                 <div class="mtg-card p-5">
@@ -198,7 +198,8 @@
                                         <span class="text-xs text-gray-400 ml-1">von {{ $theme->ersteller?->name }}</span>
                                     </div>
                                 </div>
-                                <div class="shrink-0 w-full sm:w-44" id="priority_{{ $theme->id }}">
+                                <div class="mtg-agenda-side">
+                                <div class="mtg-agenda-prio" id="priority_{{ $theme->id }}">
                                     <div class="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-gray-500 mb-1">
                                         <span><i class="fas fa-sort-amount-down"></i> Priorität</span>
                                         @if($theme->priority !== null)<span class="text-gray-700">{{ round($theme->priority) }} %</span>@endif
@@ -217,7 +218,7 @@
                                         <div class="flex justify-between text-[10px] text-gray-400"><span>unwichtig</span><span>wichtig</span></div>
                                     @endif
                                 </div>
-                                <div class="flex items-center gap-1 shrink-0">
+                                <div class="mtg-agenda-actions">
                                     @if($canEditTheme)
                                         <a href="{{ route('meetings.themes.show', [$meeting, $theme, 'edit' => 1]) }}" class="mtg-btn-icon text-gray-500 hover:bg-gray-100" title="Thema bearbeiten" aria-label="Thema bearbeiten">
                                             <i class="fas fa-pen"></i>
@@ -235,6 +236,7 @@
                                         </button>
                                     </form>
                                 </div>
+                                </div>
                             </li>
                         @endforeach
                     </ol>
@@ -243,7 +245,7 @@
         </div>
 
         {{-- Seitenspalte --}}
-        <aside class="space-y-6">
+        <aside class="mtg-side">
 
             @include('meetings.partials.ergebnisboards', ['ergebnisboards' => $ergebnisboards, 'neuParameter' => ['meeting' => $meeting->id]])
 
@@ -282,7 +284,7 @@
                         @endforeach
                     </ul>
                     @if($participants->count() > 8)
-                        <button type="button" class="text-xs font-semibold text-blue-600 hover:text-blue-800 bg-transparent border-0 cursor-pointer p-0"
+                        <button type="button" class="text-xs font-semibold text-blue-600 hover:text-blue-800 bg-transparent border-0 cursor-pointer p-0 pointer-coarse:min-h-11"
                                 @click="showAllPeople = !showAllPeople"
                                 x-text="showAllPeople ? 'Weniger anzeigen' : 'Alle {{ $participants->count() }} anzeigen'"></button>
                     @endif
@@ -412,11 +414,6 @@
                 </div>
             </section>
 
-            @if($meeting->group && $isGroupMember && $meeting->date->isToday())
-                <a href="{{ url($meeting->group->name . '/presence/' . $meeting->date->format('Ymd')) }}" class="mtg-btn mtg-btn-secondary w-full">
-                    <i class="far fa-edit"></i> Anwesenheit erfassen
-                </a>
-            @endif
         </aside>
     </div>
 

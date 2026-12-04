@@ -40,8 +40,8 @@
         </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div class="lg:col-span-2 space-y-6">
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div class="xl:col-span-2 space-y-6 min-w-0">
 
             {{-- Thema --}}
             <article class="mtg-card">
@@ -59,10 +59,10 @@
                         @endif
                     </div>
                     <div class="flex items-start justify-between gap-3">
-                        <h1 class="text-2xl font-bold text-gray-900 break-words">{{ $theme->theme }}</h1>
+                        <h1 class="text-xl sm:text-2xl font-bold text-gray-900 break-words min-w-0">{{ $theme->theme }}</h1>
                         @if($canEditTheme)
-                            <button type="button" class="mtg-btn mtg-btn-secondary mtg-btn-sm shrink-0" @click="showEditTheme = true">
-                                <i class="fas fa-pen"></i> Bearbeiten
+                            <button type="button" class="mtg-btn mtg-btn-secondary mtg-btn-sm shrink-0" @click="showEditTheme = true" aria-label="Thema bearbeiten">
+                                <i class="fas fa-pen"></i> <span class="hidden sm:inline">Bearbeiten</span>
                             </button>
                         @endif
                     </div>
@@ -99,12 +99,9 @@
                         @csrf
                         <textarea name="protocol" id="protocol_new" class="mtg-textarea mtg-editor" rows="6">{{ old('protocol') }}</textarea>
                         @error('protocol')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
+                        @include('protocol.partials.dateien', ['id' => 'protokoll_neu_dateien', 'kompakt' => true])
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div class="flex flex-wrap items-center gap-4">
-                                <label class="inline-flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
-                                    <i class="fas fa-paperclip text-gray-400"></i>
-                                    <input type="file" name="files[]" multiple class="text-xs">
-                                </label>
                                 <label class="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
                                     <input type="checkbox" name="completed" value="1" class="accent-blue-600">
                                     Thema damit abschließen
@@ -115,6 +112,9 @@
                     </form>
                 </section>
             @endif
+
+            {{-- Umfragen (eigener .umf-wrapper, Logik: UmfrageService) --}}
+            @include('umfragen.partials.liste', ['theme' => $theme, 'umfragen' => $umfragen, 'darfAnlegen' => $darfUmfrageAnlegen, 'meeting' => $meeting])
 
             {{-- Protokollverlauf --}}
             <section class="mtg-card">
@@ -159,10 +159,13 @@
 
                                     @if($canEdit)
                                         <form x-show="editing === {{ $protocol->id }}" style="display:none;" method="POST" class="space-y-2 mt-2"
+                                              enctype="multipart/form-data"
                                               action="{{ route('meetings.themes.protocols.update', [$meeting, $theme, $protocol]) }}">
                                             @csrf
                                             @method('PUT')
                                             <textarea name="protocol" class="mtg-textarea mtg-editor" rows="5">{{ $protocol->protocol }}</textarea>
+                                            @include('protocol.partials.anhaenge', ['protocol' => $protocol])
+                                            @include('protocol.partials.dateien', ['id' => 'protokoll_'.$protocol->id.'_dateien', 'kompakt' => true, 'label' => $protocol->media->isNotEmpty() ? 'Weitere Dateien anhängen' : 'Dateien anhängen'])
                                             <div class="flex justify-end gap-2">
                                                 <button type="button" class="mtg-btn mtg-btn-secondary mtg-btn-sm" @click="editing = null">Abbrechen</button>
                                                 <button type="submit" class="mtg-btn mtg-btn-primary mtg-btn-sm"><i class="fas fa-save"></i> Speichern</button>
@@ -171,10 +174,10 @@
                                     @endif
 
                                     @if($protocol->media->isNotEmpty())
-                                        <ul class="mt-2 flex flex-wrap gap-2">
+                                        <ul class="mt-2 flex flex-wrap gap-2" @if($canEdit) x-show.important="editing !== {{ $protocol->id }}" @endif>
                                             @foreach($protocol->media->sortBy('name') as $media)
                                                 <li>
-                                                    <a href="{{ url('/image/' . $media->id) }}" target="_blank" class="mtg-link text-xs">
+                                                    <a href="{{ url('/image/' . $media->id) }}" target="_blank" class="mtg-link text-xs" title="{{ $media->file_name }}">
                                                         <i class="fas fa-file-download"></i> {{ $media->name }}
                                                     </a>
                                                 </li>
@@ -190,7 +193,7 @@
         </div>
 
         {{-- Seitenspalte --}}
-        <aside class="space-y-6">
+        <aside class="mtg-side">
             <section class="mtg-card p-5 space-y-3 text-sm">
                 <h2 class="mtg-section-title">Details</h2>
                 <dl class="space-y-2">
@@ -205,7 +208,7 @@
                     <a href="{{ $groupLink }}" class="mtg-btn mtg-btn-secondary mtg-btn-sm w-full">
                         <i class="fas fa-external-link-alt"></i> In Gruppe „{{ $theme->group->name }}“ öffnen
                     </a>
-                    <p class="mtg-hint">Dort stehen Umfragen, Aufgaben, Teilen und Dateiverwaltung zur Verfügung.</p>
+                    <p class="mtg-hint">Dort stehen Teilen und die Dateiverwaltung zur Verfügung.</p>
                 @endif
 
                 @if($moveTargets->isNotEmpty() || $canMakeFree)
@@ -335,8 +338,9 @@
     <script>
         tinymce.init({
             selector: 'textarea.mtg-editor',
-            lang: 'de',
-            height: 280,
+            language: 'de',
+            toolbar_drawer: 'sliding',
+            height: window.innerWidth < 640 ? 360 : 280,
             menubar: false,
             autosave_ask_before_unload: true,
             autosave_interval: '40s',

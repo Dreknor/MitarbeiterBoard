@@ -198,6 +198,32 @@ class WpPlan extends Model
         return $this->gueltig_von->format('d.m.').' - '.$this->gueltig_bis->format('d.m.Y');
     }
 
+    /**
+     * Gesetzliche Feiertage (Bundesland aus den Einstellungen) an Wochentagen im Gültigkeitszeitraum –
+     * im Wochenraster der täglichen Übungen ausgegraut.
+     *
+     * @return array<string, string> Y-m-d → Bezeichnung
+     */
+    public function feiertage(): array
+    {
+        if (! $this->gueltig_von || ! $this->gueltig_bis || $this->gueltig_bis->lt($this->gueltig_von)) {
+            return [];
+        }
+
+        $tage = [];
+        for ($jahr = $this->gueltig_von->year; $jahr <= $this->gueltig_bis->year; $jahr++) {
+            foreach (\App\Support\Feiertage::fuerJahr($jahr) as $feiertag) {
+                $datum = $feiertag['date'];
+                if ($datum >= $this->gueltig_von->toDateString() && $datum <= $this->gueltig_bis->toDateString()
+                    && \Carbon\Carbon::parse($datum)->isWeekday()) {
+                    $tage[$datum] = $feiertag['title'];
+                }
+            }
+        }
+
+        return $tage;
+    }
+
     // ─── Helper ───────────────────────────────────────────────────────────────
 
     public function isKlassenplan(): bool
@@ -225,15 +251,23 @@ class WpPlan extends Model
         return $this->klasse_id ? (int) $this->klasse_id : null;
     }
 
-    /** Arbeitsblätter für Anzeige und Export: die des Klassenplans (bei Kinderplänen) und die eigenen. */
+    /**
+     * Arbeitsblätter für Anzeige und Export: die des Klassenplans (bei Kinderplänen) und die eigenen.
+     * Klassenplan-Dateien, für die der Kinderplan eine angepasste Fassung hat
+     * (`ersetzt_wp_datei_id`), werden ausgeblendet – die Fassung steht an ihrer Stelle.
+     */
     public function alleDateien()
     {
         $eigene = $this->relationLoaded('dateien') ? $this->dateien : $this->dateien()->get();
 
         if ($this->parent_plan_id && $this->parentPlan) {
+            $ersetzt = $eigene->pluck('ersetzt_wp_datei_id')->filter()->map(fn ($id) => (int) $id)->all();
+
             return $this->parentPlan->dateien()->get()
+                ->reject(fn (WpDatei $d) => in_array((int) $d->id, $ersetzt, true))
                 ->each(fn (WpDatei $d) => $d->setAttribute('vom_klassenplan', true))
-                ->concat($eigene);
+                ->concat($eigene)
+                ->values();
         }
 
         return $eigene;

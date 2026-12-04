@@ -14,6 +14,7 @@ use App\Models\Zeitraster;
 //use Barryvdh\DomPDF\Facade as PDF;
 use App\Models\Setting;
 use App\Models\VertretungsplanWeek;
+use App\Policies\RoomBookingPolicy;
 use App\Services\Calendar\KalenderRaumService;
 use App\Services\Rooms\RaumSucheService;
 use Barryvdh\Snappy\Facades\SnappyPdf as PDF;
@@ -22,6 +23,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 use Laravie\Parser\Xml\Reader;
@@ -115,37 +117,24 @@ class RoomController extends Controller
      */
     public function show(Room $room, $week = null,  $date = null)
     {
-
-        if ($date == null){
-            $date = Carbon::today();
-        } else {
-            $date = Carbon::parse($date);
-        }
+        $date = $date ? Carbon::parse($date)->startOfDay() : Carbon::today();
 
         $startOfWeek = $date->copy()->startOfWeek();
         $endOfWeek = $date->copy()->endOfWeek();
 
-
-            $vpWeek = VertretungsplanWeek::query()->where('week', $startOfWeek)->first();
-            $week = $vpWeek?->type;
-
-            if ($week == null) {
-                $week = "A";
-            }
+        // A/B-Woche: ausdrücklich gewählt (URL) > laut Vertretungsplan > unbekannt (null → Termine beider Wochen)
+        $vpWoche  = Room::wochenTypAm($startOfWeek);
+        $gewaehlt = in_array($week, ['A', 'B'], true) ? $week : null;
+        $week     = $gewaehlt ?? $vpWoche;
 
         // Hole alle relevanten Buchungen für diese Woche
         $bookings = RoomBooking::query()
             ->where('room_id', $room->id)
             ->where(function ($query) use ($startOfWeek, $endOfWeek, $week) {
-                // Wiederkehrende Buchungen
                 $query->where(function ($q) use ($week) {
                     $q->where('is_recurring', true)
-                      ->where(function ($subQ) use ($week) {
-                          $subQ->whereNull('week')
-                               ->orWhere('week', $week);
-                      });
+                        ->when($week !== null, fn ($w) => $w->where(fn ($subQ) => $subQ->whereNull('week')->orWhere('week', $week)));
                 })
-                // Oder individuelle Buchungen in dieser Woche
                 ->orWhere(function ($q) use ($startOfWeek, $endOfWeek) {
                     $q->where('is_recurring', false)
                       ->whereBetween('booking_date', [$startOfWeek, $endOfWeek]);
@@ -162,9 +151,10 @@ class RoomController extends Controller
             ->mapWithKeys(fn ($u) => [mb_strtolower(trim($u->kuerzel)) => $u->name])
             ->toArray();
 
+        $user = auth()->user();
 
         // Formatiere Buchungen für JavaScript
-        $bookingsFormatted = $bookings->map(function($booking) use ($startOfWeek, $endOfWeek, $week, $lehrerMap) {
+        $bookingsFormatted = $bookings->map(function($booking) use ($lehrerMap, $user) {
 
             // Lehrer-Kürzel zu Vollnamen auflösen (kommagetrennte Liste möglich)
             $lehrerName = null;
@@ -188,9 +178,10 @@ class RoomController extends Controller
                 'is_recurring' => $booking->is_recurring,
                 'weekday'      => $booking->weekday,
                 'week'         => $booking->week,
-                'author'       => $booking->user?->name ?? 'Unbekannt',
+                'author'       => $booking->user?->name,
                 'source'       => $booking->source ?? 'manual',
                 'cancelled'    => (bool) ($booking->cancelled ?? false),
+                'darf_bearbeiten' => $user->can('update', $booking),
             ];
 
             // Für individuelle Buchungen: Berechne Wochentag
@@ -202,22 +193,21 @@ class RoomController extends Controller
             return $result;
         });
 
-
-        $first_booking = $bookings->sortBy('start')->first();
-        $last_booking = $bookings->sortByDesc('end')->first();
-
-
+        // Samstag/Sonntag nur zeigen, wenn dort etwas gebucht ist
+        $zeigeWochenende = $bookingsFormatted->contains(fn ($b) => in_array((int) $b['weekday'], [0, 6, 7], true));
 
         return view('rooms.rooms.show', [
             'room' => $room,
             'bookings' => $bookings,
-            'bookingsJson' => $bookingsFormatted->toJson(),
+            'bookingsJson' => $bookingsFormatted->values()->toJson(),
             'week' => $week,
+            'vpWoche' => $vpWoche,
+            'hatAbWochen' => $room->bookings()->whereNotNull('week')->exists(),
             'date' => $date,
             'startOfWeek' => $startOfWeek,
             'endOfWeek' => $endOfWeek,
-            'first_booking' => $first_booking,
-            'last_booking' => $last_booking,
+            'zeigeWochenende' => $zeigeWochenende,
+            'darfBuchen' => $user->can('create', RoomBooking::class),
         ]);
     }
 
@@ -268,203 +258,321 @@ class RoomController extends Controller
         ]);
     }
 
-    public function editBooking (RoomBooking $booking){
+    public function editBooking(RoomBooking $booking)
+    {
         return view('rooms.rooms.editBooking', [
-            'booking' => $booking,
-            'room' => $booking->room
+            'booking' => $booking->loadMissing('user'),
+            'room' => $booking->room,
+            'darfBearbeiten' => auth()->user()->can('update', $booking),
+            'hinweis' => RoomBookingPolicy::verknuepfungHinweis($booking),
         ]);
     }
 
-    public function updateBooking(createRoomBookingRequest $request, RoomBooking $booking){
+    public function updateBooking(createRoomBookingRequest $request, RoomBooking $booking)
+    {
+        $room  = $booking->room;
+        $start = Carbon::parse($request->start);
+        $end   = Carbon::parse($request->end);
 
-        $room = $booking->room;
+        // Art kann beim Bearbeiten gewechselt werden (Einzeltermin ↔ wiederkehrend)
+        $isRecurring = $request->has('is_recurring') ? $request->boolean('is_recurring') : (bool) $booking->is_recurring;
+        $week        = $this->woche($request->week);
 
-        try {
-            $start = Carbon::parse($request->start);
-            $end = Carbon::parse($request->end);
-        } catch (\Exception $e) {
-            return redirect()->back()->withInput()->with([
-                'type' => 'warning',
-                'Meldung' => 'ungültige Start- oder Endzeit'
+        if ($isRecurring && !$booking->is_recurring && !$request->boolean('unbefristet_bestaetigt')) {
+            return redirect()->back()->withInput()->withErrors([
+                'unbefristet_bestaetigt' => 'Bitte bestätigen, dass der Termin künftig jede Woche ohne Enddatum gilt.',
             ]);
         }
 
-
-        $isRecurring = $request->is_recurring ?? $booking->is_recurring;
-        $bookingDate = $request->booking_date ? Carbon::parse($request->booking_date) : $booking->booking_date;
-        $weekday = $isRecurring ? $request->weekday : ($bookingDate ? $bookingDate->dayOfWeek : $booking->weekday);
-
-        if ($request->week != "A" and $request->week != 'B'){
-            $week = null;
+        if ($isRecurring) {
+            $bookingDate = null;
+            $weekday     = $request->filled('weekday')
+                ? (int) $request->weekday
+                : ($booking->booking_date ? $booking->booking_date->dayOfWeek : (int) $booking->weekday);
         } else {
-            $week = $request->week;
+            $bookingDate = $request->booking_date ? Carbon::parse($request->booking_date)->startOfDay() : $booking->booking_date;
+            if (!$bookingDate) {
+                return redirect()->back()->withInput()->withErrors(['booking_date' => 'Bitte ein Datum für den Einzeltermin wählen.']);
+            }
+            $weekday = $bookingDate->dayOfWeek;
+            $week    = null;
         }
 
-        // Prüfe auf Kollisionen
+        // Nicht mitzählen: bei einer Serie schon bestehende Überlagerungen (z. B. überschriebene Einzeltermine),
+        // bei einem Einzeltermin ein ausdrücklich überschriebener Serientermin dieses Raums
+        $ohne = $isRecurring
+            ? $room->ueberlagerndeEinzeltermine($booking)
+            : array_filter([$this->ueberschriebeneSerie($request, $room)]);
+
         $collision = $room->hasBookingCollision(
-            $start,
-            $end,
-            $weekday,
-            !$isRecurring ? $bookingDate : null,
-            $isRecurring ? $week : null,
-            $booking->id
+            $start, $end, $weekday, $bookingDate, $isRecurring ? $week : null, $booking->id, $ohne
         );
 
         if ($collision) {
-            $dateInfo = !$isRecurring && $bookingDate ? ' am ' . $bookingDate->format('d.m.Y') : '';
-            return redirect()->back()->withInput()->with([
-                'type' => 'warning',
-                'Meldung'=> 'Raum ist bereits belegt' . $dateInfo
-            ]);
+            $daten = [
+                'type'    => 'warning',
+                'Meldung' => $this->kollisionsText($room, $collision, $bookingDate, $isRecurring ? $weekday : null),
+            ];
+            if (!$isRecurring && $collision->is_recurring) {
+                $daten += [
+                    'collision_is_recurring' => true,
+                    'colliding_booking_id'   => $collision->id,
+                    'colliding_booking_name' => $collision->name,
+                ];
+            }
+
+            return redirect()->back()->withInput()->with($daten);
         }
 
-        $updateData = [
-            'start' => $start->format('H:i'),
-            'end' => $end->format('H:i'),
-            'name' => $request->name,
-            'weekday' => $weekday,
-        ];
-
-        if ($isRecurring) {
-            $updateData['week'] = $week;
-        } else {
-            $updateData['booking_date'] = $bookingDate;
-        }
-
-        $booking->update($updateData);
+        $booking->update([
+            'is_recurring' => $isRecurring,
+            'weekday'      => $weekday,
+            'week'         => $isRecurring ? $week : null,
+            'booking_date' => $bookingDate,
+            'start'        => $start->format('H:i'),
+            'end'          => $end->format('H:i'),
+            'name'         => $request->name,
+        ]);
 
         Cache::forget('bookings_'.$room->name);
 
-        return redirect(url('rooms/rooms/'.$room->id))->with([
-            'type' => 'success',
-            'Meldung'=> 'Buchung aktualisiert'
+        return redirect($this->raumUrl($room, $bookingDate))->with([
+            'type'    => 'success',
+            'Meldung' => 'Buchung „' . $booking->name . '“ gespeichert.',
+            'neue_buchung_id' => $booking->id,
         ]);
-
     }
 
-    public function deleteBooking(RoomBooking $booking){
-        $room= $booking->room;
+    public function deleteBooking(RoomBooking $booking)
+    {
+        $room = $booking->room;
+
+        if (!auth()->user()->can('delete', $booking)) {
+            return redirect()->back()->with([
+                'type'    => 'warning',
+                'Meldung' => 'Diese Buchung kannst du nicht löschen – das dürfen nur die buchende Person und die Raumverwaltung.',
+            ]);
+        }
+
+        $name = $booking->name;
         $booking->delete();
 
         Cache::forget('bookings_'.$room->name);
 
         return redirect(url('rooms/rooms/'.$room->id))->with([
-            'type' => 'success',
-            'Meldung'=> 'Buchung gelöscht'
+            'type'    => 'success',
+            'Meldung' => 'Buchung „' . $name . '“ gelöscht.',
         ]);
-
     }
-    public function storeBooking(createRoomBookingRequest $request){
 
-        $room = Room::find($request->room_id);
-
+    public function storeBooking(createRoomBookingRequest $request)
+    {
+        $room  = Room::findOrFail($request->room_id);
         $start = Carbon::parse($request->start);
-        $end = Carbon::parse($request->end);
+        $end   = Carbon::parse($request->end);
+        $week  = $this->woche($request->week);
 
-        if ($request->week != "A" and $request->week != 'B'){
-            $week = null;
-        } else {
-            $week = $request->week;
+        // Ohne Angabe ist eine Buchung ein Einzeltermin (sicherer Standard)
+        $isRecurring = $request->has('is_recurring') ? $request->boolean('is_recurring') : false;
+
+        if (!$isRecurring) {
+            return $this->einzelterminSpeichern($request, $room, $start, $end);
         }
 
-        $isRecurring = $request->is_recurring ?? true;
-        $bookingDate = $request->booking_date ? Carbon::parse($request->booking_date) : null;
+        // ─── Wiederkehrende Buchung ──────────────────────────────────────────
+        $weekdays = collect($request->input('weekdays', $request->filled('weekday') ? [$request->weekday] : []))
+            ->filter(fn ($d) => $d !== null && $d !== '')
+            ->map(fn ($d) => (int) $d)
+            ->unique()
+            ->sort()
+            ->values();
 
-        // Individuelle Buchung
-        if (!$isRecurring && $bookingDate) {
-            $weekday = $bookingDate->dayOfWeek;
+        if ($weekdays->isEmpty()) {
+            return redirect()->back()->withInput()->withErrors(['weekdays' => 'Bitte mindestens einen Wochentag ankreuzen.'])
+                ->with('formular', 'recurring');
+        }
 
-            // Wiederkehrenden Termin überschreiben?
-            $confirmOverride   = $request->boolean('ueberschreibe_wiederkehrend');
-            $overrideBookingId = $request->input('colliding_booking_id');
+        if (!$request->boolean('unbefristet_bestaetigt')) {
+            return redirect()->back()->withInput()->withErrors([
+                'unbefristet_bestaetigt' => 'Bitte bestätigen, dass der Termin jede Woche ohne Enddatum gilt. Für einen einmaligen Termin „Einzeltermin“ wählen.',
+            ])->with('formular', 'recurring');
+        }
 
-            // Sicherheitscheck: colliding_booking_id muss zu diesem Raum und is_recurring gehören
-            $excludeId = null;
-            if ($confirmOverride && $overrideBookingId) {
-                $collidingCheck = RoomBooking::where('id', $overrideBookingId)
-                    ->where('room_id', $room->id)
-                    ->where('is_recurring', true)
-                    ->first();
-                if ($collidingCheck) {
-                    $excludeId = (int) $overrideBookingId;
-                }
-            }
+        // Erst alle Tage prüfen, dann speichern – sonst bleibt bei einer Kollision eine halbe Buchung stehen
+        $kollisionen = $weekdays
+            ->map(fn (int $tag) => [$tag, $room->hasBookingCollision($start, $end, $tag, null, $week)])
+            ->filter(fn ($k) => $k[1] !== null);
 
-            // Prüfe auf Kollisionen (ggf. wiederkehrenden Termin ausschließen)
-            $collision = $room->hasBookingCollision($start, $end, $weekday, $bookingDate, $week, $excludeId);
-
-            if ($collision) {
-                if ($collision->is_recurring) {
-                    // Erste Kollision mit wiederkehrendem Termin → Bestätigung anfordern
-                    return redirect()->back()->withInput()->with([
-                        'type' => 'warning',
-                        'Meldung' => 'Raum ist am ' . $bookingDate->format('d.m.Y')
-                            . ' durch den wiederkehrenden Termin „' . $collision->name . '" belegt.',
-                        'collision_is_recurring' => true,
-                        'colliding_booking_id'   => $collision->id,
-                        'colliding_booking_name' => $collision->name,
-                    ]);
-                }
-                return redirect()->back()->withInput()->with([
-                    'type' => 'warning',
-                    'Meldung'=> 'Raum ist bereits am ' . $bookingDate->format('d.m.Y') . ' belegt.',
-                ]);
-            }
-
-            $booking = new RoomBooking([
-                'room_id' => $request->room_id,
-                'weekday' => $weekday,
-                'start' => $start->format('H:i'),
-                'end' => $end->format('H:i'),
-                'name' => $request->name,
-                'users_id' => auth()->id(),
-                'is_recurring' => false,
-                'booking_date' => $bookingDate,
-            ]);
-            $booking->save();
-
-            Cache::forget('bookings_'.$room->name);
-
-            return redirect()->back()->with([
-                'type' => 'success',
-                'Meldung'=> 'Einzeltermin für ' . $bookingDate->format('d.m.Y') . ' gebucht',
+        if ($kollisionen->isNotEmpty()) {
+            return redirect()->back()->withInput()->with([
+                'type'     => 'warning',
+                'Meldung'  => 'Nichts gebucht – ' . $kollisionen
+                    ->map(fn ($k) => $this->kollisionsText($room, $k[1], null, $k[0]))
+                    ->implode(' '),
+                'formular' => 'recurring',
             ]);
         }
 
-        // Wiederkehrende Buchung
-        $weekdays = $request->weekdays ?? [$request->weekday];
-
-        foreach ($weekdays as $weekday){
-            // Prüfe auf Kollisionen
-            $collision = $room->hasBookingCollision($start, $end, $weekday, null, $week);
-
-            if ($collision) {
-                return redirect()->back()->withInput()->with([
-                    'type' => 'warning',
-                    'Meldung'=> 'Raum ist bereits am ' . config('config.days')[$weekday] . ' belegt'
-                ]);
-            }
-
-            $booking = new RoomBooking([
-                'room_id' => $request->room_id,
-                'weekday' => $weekday,
-                'start' => $start->format('H:i'),
-                'end' => $end->format('H:i'),
-                'week' => $week ?? null,
-                'name' => $request->name,
-                'users_id' => auth()->id(),
-                'is_recurring' => true,
-            ]);
-            $booking->save();
-        }
+        $tage = config('config.days');
+        $neu  = DB::transaction(fn () => $weekdays->map(fn (int $tag) => RoomBooking::create([
+            'room_id'      => $room->id,
+            'weekday'      => $tag,
+            'start'        => $start->format('H:i'),
+            'end'          => $end->format('H:i'),
+            'week'         => $week,
+            'name'         => $request->name,
+            'users_id'     => auth()->id(),
+            'is_recurring' => true,
+        ])));
 
         Cache::forget('bookings_'.$room->name);
 
-        return redirect()->back()->with([
-            'type' => 'success',
-            'Meldung'=> 'Wiederkehrende Buchung erstellt'
+        return redirect($this->raumUrl($room, null))->with([
+            'type'    => 'success',
+            'Meldung' => 'Wiederkehrend gebucht: ' . $room->name . ' jeden '
+                . $weekdays->map(fn ($t) => $tage[$t] ?? $t)->implode(' und ')
+                . ', ' . $start->format('H:i') . '–' . $end->format('H:i') . ' Uhr'
+                . ($week ? ' (nur ' . $week . '-Woche)' : '')
+                . ', ohne Enddatum. Zum Löschen den Termin im Plan anklicken.',
+            'neue_buchung_id' => $neu->first()?->id,
+        ]);
+    }
+
+    /**
+     * Einzeltermin anlegen (Raumseite oder Schnellbuchung aus der Raumsuche).
+     */
+    protected function einzelterminSpeichern(createRoomBookingRequest $request, Room $room, Carbon $start, Carbon $end)
+    {
+        if (!$request->booking_date) {
+            return redirect()->back()->withInput()->withErrors(['booking_date' => 'Bitte ein Datum für den Einzeltermin wählen.'])
+                ->with('formular', 'single');
+        }
+
+        $bookingDate = Carbon::parse($request->booking_date)->startOfDay();
+        $weekday     = $bookingDate->dayOfWeek;
+
+        $collision = $room->hasBookingCollision($start, $end, $weekday, $bookingDate, null, null,
+            array_filter([$this->ueberschriebeneSerie($request, $room)]));
+
+        if ($collision) {
+            // Schnellbuchung aus der Raumsuche: Hinweis auf der Raumseite zeigen,
+            // dort gibt es den Dialog zum Überschreiben wiederkehrender Termine.
+            $ziel = $request->boolean('schnellbuchung')
+                ? redirect()->to($this->raumUrl($room, $bookingDate))
+                : redirect()->back();
+
+            $freieRaeume = url('rooms/rooms') . '?' . http_build_query([
+                'datum' => $bookingDate->toDateString(),
+                'von'   => $start->format('H:i'),
+                'bis'   => $end->format('H:i'),
+            ]) . '#freie-raeume';
+
+            $daten = [
+                'type'           => 'warning',
+                'Meldung'        => $this->kollisionsText($room, $collision, $bookingDate),
+                'formular'       => 'single',
+                'freie_raeume_url' => $freieRaeume,
+            ];
+
+            // Wiederkehrende Termine dürfen für dieses Datum überschrieben werden (mit Bestätigung)
+            if ($collision->is_recurring) {
+                $daten += [
+                    'collision_is_recurring' => true,
+                    'colliding_booking_id'   => $collision->id,
+                    'colliding_booking_name' => $collision->name,
+                ];
+            }
+
+            return $ziel->withInput()->with($daten);
+        }
+
+        $booking = RoomBooking::create([
+            'room_id'      => $room->id,
+            'weekday'      => $weekday,
+            'start'        => $start->format('H:i'),
+            'end'          => $end->format('H:i'),
+            'name'         => $request->name,
+            'users_id'     => auth()->id(),
+            'is_recurring' => false,
+            'booking_date' => $bookingDate,
         ]);
 
+        Cache::forget('bookings_'.$room->name);
+
+        $meldung = $room->name . ' ist für „' . $request->name . '“ am ' . $bookingDate->format('d.m.Y')
+            . ' von ' . $start->format('H:i') . ' bis ' . $end->format('H:i') . ' Uhr gebucht.';
+
+        // Aus der Raumsuche zurück zur Suche (zeigt den Raum dann als belegt), sonst Raumplan der Woche
+        $ziel = $request->boolean('schnellbuchung')
+            ? redirect()->back()
+            : redirect($this->raumUrl($room, $bookingDate));
+
+        return $ziel->with([
+            'type'    => 'success',
+            'Meldung' => $meldung,
+            'neue_buchung_id' => $booking->id,
+        ]);
+    }
+
+    /**
+     * Wiederkehrender Termin, der für ein Datum ausdrücklich überschrieben werden soll.
+     * Sicherheitscheck: muss zu diesem Raum gehören und wiederkehrend sein.
+     */
+    protected function ueberschriebeneSerie(Request $request, Room $room): ?int
+    {
+        if (!$request->boolean('ueberschreibe_wiederkehrend') || !$request->filled('colliding_booking_id')) {
+            return null;
+        }
+
+        return RoomBooking::query()
+            ->where('id', $request->input('colliding_booking_id'))
+            ->where('room_id', $room->id)
+            ->where('is_recurring', true)
+            ->value('id');
+    }
+
+    /** „A“/„B“ oder null (= jede Woche). */
+    protected function woche($wert): ?string
+    {
+        return in_array($wert, ['A', 'B'], true) ? $wert : null;
+    }
+
+    /** Raumplan der Woche eines Datums (A/B-Woche automatisch). */
+    protected function raumUrl(Room $room, ?Carbon $datum): string
+    {
+        return url('rooms/rooms/' . $room->id . '/auto/' . ($datum ?? Carbon::today())->toDateString());
+    }
+
+    /**
+     * Verständliche Kollisionsmeldung: was, wann, von wem.
+     */
+    protected function kollisionsText(Room $room, RoomBooking $collision, ?Carbon $datum = null, ?int $wochentag = null): string
+    {
+        $wann = match (true) {
+            $datum !== null => 'am ' . $datum->format('d.m.Y'),
+            !$collision->is_recurring && $collision->booking_date !== null => 'am ' . $collision->booking_date->format('d.m.Y'),
+            default => 'jeden ' . (config('config.days')[$wochentag ?? (int) $collision->weekday] ?? ''),
+        };
+
+        $wer = match ($collision->source) {
+            'indiware_xml' => 'Stundenplan',
+            'indiware_vp'  => 'Vertretungsplan',
+            default        => $collision->user?->name,
+        };
+
+        $art = $collision->is_recurring
+            ? ($collision->week ? 'wiederkehrend, ' . $collision->week . '-Woche' : 'wiederkehrend')
+            : 'Einzeltermin';
+
+        return sprintf('%s ist %s von %s bis %s Uhr belegt: „%s“ (%s%s).',
+            $room->name,
+            $wann,
+            Carbon::parse($collision->start)->format('H:i'),
+            Carbon::parse($collision->end)->format('H:i'),
+            $collision->name ?: 'Belegt',
+            $art,
+            $wer ? ', ' . $wer : ''
+        );
     }
 
     /**
@@ -548,7 +656,7 @@ class RoomController extends Controller
     {
         $file = $request->file('file');
 
-        $xml = (new Reader(new Document()))->load($file->getRealPath());
+        $xml = (new Reader(new Document()))->load($file->getPathname());
 
 
         /*

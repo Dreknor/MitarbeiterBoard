@@ -6,7 +6,11 @@
     {{-- Logo / Branding --}}
     <div class="sidebar-logo">
         <a href="{{ config('app.url') }}" style="display:flex;align-items:center;justify-content:center;text-decoration:none;width:100%;">
-            <img src="{{ asset('img/'.config('app.logo')) }}" alt="{{ env('APP_NAME') }}" style="width:100%;max-width:180px;height:auto;object-fit:contain;">
+            @if(filled(config('app.logo')))
+                <img src="{{ asset('img/'.config('app.logo')) }}" alt="{{ env('APP_NAME') }}" style="width:100%;max-width:180px;height:auto;object-fit:contain;">
+            @else
+                <span style="color:#fff;font-weight:700;font-size:1rem;">{{ env('APP_NAME') }}</span>
+            @endif
         </a>
         {{-- Mobile: Schließen-Button --}}
         <button id="sidebar-close-btn"
@@ -152,6 +156,16 @@
                         <span>Klassenraum-Tools</span>
                     </a>
                 @endcan
+
+                {{-- Angepasste Arbeitsblätter (Sehbehinderung: Blätter pro Kind nach Sehprofil neu setzen) --}}
+                @canany(['create adapted worksheets', 'manage visual profiles'])
+                    <a href="{{ auth()->user()->can('create adapted worksheets') ? route('arbeitsblaetter.index') : route('arbeitsblaetter.profile') }}"
+                       class="sidebar-link @if(request()->segment(1) == 'arbeitsblaetter') active @endif"
+                       title="Angepasste Arbeitsblätter (Großdruck, Kontrast, Sehprofile)">
+                        <i class="fas fa-low-vision"></i>
+                        <span>Blätter anpassen</span>
+                    </a>
+                @endcanany
 
                 {{-- Ergebnisboards (Ergebnissicherung als Matrix, Kanban, SWOT …) --}}
                 @can('view result boards')

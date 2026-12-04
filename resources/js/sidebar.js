@@ -22,6 +22,19 @@ document.addEventListener('DOMContentLoaded', function () {
     const isPaedPage = document.body.classList.contains('paed-hide-sidebar');
 
     const isMobile = () => window.innerWidth < 768;
+    // Tablet hochkant (z. B. iPad 810–820 px): offene Leiste nimmt ein Drittel der Breite →
+    // standardmäßig eingeklappt, bis jemand sie in dieser Sitzung ausdrücklich öffnet.
+    const isTablet = () => window.innerWidth >= 768 && window.innerWidth < 1024;
+    const merke = (offen) => {
+        try { offen ? sessionStorage.setItem('sidebar-tablet-offen', '1') : sessionStorage.removeItem('sidebar-tablet-offen'); } catch (e) { /* Speicher gesperrt */ }
+    };
+    const gemerktOffen = () => {
+        try { return sessionStorage.getItem('sidebar-tablet-offen') === '1'; } catch (e) { return false; }
+    };
+
+    if (!isPaedPage && isTablet() && !gemerktOffen()) {
+        document.body.classList.add('sidebar-collapsed');
+    }
 
     function openSidebar() {
         // paed-hide-sidebar entfernen (überschreibt mit !important alles andere)
@@ -33,6 +46,7 @@ document.addEventListener('DOMContentLoaded', function () {
             document.body.style.overflow = 'hidden';
         } else {
             document.body.classList.remove('sidebar-collapsed');
+            if (isTablet()) merke(true);
         }
 
         // Resize feuern, damit Tabellen etc. die neue Breite übernehmen
@@ -49,6 +63,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } else if (!isPaedPage) {
             // Normaler Desktop-Modus: sidebar-collapsed nutzen
             document.body.classList.add('sidebar-collapsed');
+            merke(false);
         }
 
         // Päd.-Tagebuch-Seiten: paed-hide-sidebar wieder setzen

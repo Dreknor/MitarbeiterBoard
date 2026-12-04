@@ -39,7 +39,7 @@
                     <template x-for="b in liste" :key="b.id">
                         <li class="flex items-start justify-between gap-2 rounded-xl border border-gray-200 px-3 py-2">
                             <div class="min-w-0">
-                                <p class="text-sm text-gray-800 whitespace-pre-line" x-text="b.aufgabe"></p>
+                                <p class="text-sm text-gray-800 whitespace-pre-line"><span x-show.important="b.symbol" class="mr-1" x-text="b.symbol"></span><span x-text="b.aufgabe"></span></p>
                                 <p class="text-xs text-gray-500" x-text="[b.fach || 'ohne Fach', b.klassenstufe ? 'Klasse ' + b.klassenstufe : 'alle Stufen', b.dauer, b.von].filter(Boolean).join(' · ')"></p>
                                 <template x-if="b.link"><a :href="b.link" target="_blank" rel="noopener" class="text-xs text-blue-600">🔗 Link</a></template>
                             </div>
