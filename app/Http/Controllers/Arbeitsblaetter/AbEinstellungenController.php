@@ -66,6 +66,29 @@ class AbEinstellungenController extends Controller
         ]);
     }
 
+    /**
+     * Gutachter-Log als JSONL herunterladen (eine Begutachtung je Zeile) – gleiche Datei wie
+     * `php artisan arbeitsblaetter:gutachten-auswerten --export`. Wird gestreamt (Strukturen können groß sein).
+     */
+    public function gutachtenExport(Request $request)
+    {
+        $this->rechtPruefen($request);
+        $daten = $request->validate([
+            'tage' => 'nullable|integer|min:1|max:3650',
+            'ohne_struktur' => 'sometimes|boolean',
+        ]);
+        $tage = (int) ($daten['tage'] ?? 30);
+        $mitStruktur = ! $request->boolean('ohne_struktur');
+
+        return response()->streamDownload(function () use ($tage, $mitStruktur) {
+            \App\Models\Arbeitsblaetter\AbGutachtenLog::zeitraum($tage)->chunk(100, function ($eintraege) use ($mitStruktur) {
+                foreach ($eintraege as $e) {
+                    echo $e->exportZeile($mitStruktur);
+                }
+            });
+        }, 'gutachter-log-'.now()->format('Y-m-d').'-'.$tage.'-tage.jsonl', ['Content-Type' => 'application/x-ndjson; charset=UTF-8']);
+    }
+
     /** Gutachter-Log der letzten 30 Tage: Ergebnis und Befunde je Kategorie (Details: arbeitsblaetter:gutachten-auswerten). */
     private function gutachtenUebersicht(): array
     {

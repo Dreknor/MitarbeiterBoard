@@ -42,6 +42,28 @@ class AbGutachtenLog extends Model
         return $this->belongsTo(AngepasstesBlatt::class, 'blatt_id')->withTrashed();
     }
 
+    /** Einträge der letzten `$tage` Tage, optional nur einer Erkennungs-Prompt-Version – Grundlage für Auswertung und Export. */
+    public static function zeitraum(int $tage, ?string $prompt = null): \Illuminate\Database\Eloquent\Builder
+    {
+        return static::query()->where('created_at', '>=', now()->subDays(max(1, $tage)))
+            ->when($prompt, fn ($q, $p) => $q->where('erkennung_prompt', $p))
+            ->orderBy('id');
+    }
+
+    /** Eine JSONL-Zeile des Exports (Befehl `arbeitsblaetter:gutachten-auswerten --export` und Download in den Einstellungen). */
+    public function exportZeile(bool $mitStruktur = true): string
+    {
+        $zeile = $this->only(['id', 'blatt_id', 'created_at', 'anbieter', 'erkennung_modell', 'gutachter_modell', 'erkennung_prompt', 'gutachter_prompt',
+            'seiten', 'ergebnis', 'befunde', 'bausteine_vorher', 'bausteine_nachher', 'kosten_cent', 'dauer_ms', 'fehler']);
+        $zeile['created_at'] = $this->created_at?->toIso8601String();
+        if ($mitStruktur) {
+            $zeile['struktur_vorher'] = $this->struktur_vorher;
+            $zeile['struktur_nachher'] = $this->struktur_nachher;
+        }
+
+        return json_encode($zeile, JSON_UNESCAPED_UNICODE)."\n";
+    }
+
     /** Einträge älter als die Aufbewahrungsfrist löschen (tägliche Aufräumaufgabe). */
     public static function bereinigen(): int
     {

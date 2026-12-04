@@ -185,6 +185,18 @@ class GutachtenTest extends TestCase
         // Übersicht in den Einstellungen und Aufbewahrung
         $this->actingAs($this->lehrkraft(['create adapted worksheets', 'edit settings']));
         $this->get(route('arbeitsblaetter.einstellungen'))->assertOk()->assertSee('KI-Gutachter (30 Tage)')->assertSee('2 Blätter begutachtet, 1 korrigiert', false);
+        // Export auch in der Weboberfläche: gestreamt als JSONL, wahlweise ohne Strukturen, nur mit „edit settings“
+        $antwort = $this->get(route('arbeitsblaetter.einstellungen.gutachten-export', ['tage' => 90]));
+        $antwort->assertOk()->assertDownload();
+        $web = array_map('json_decode', array_filter(explode("\n", $antwort->streamedContent())));
+        $this->assertCount(2, $web);
+        $this->assertObjectHasProperty('struktur_vorher', $web[0]);
+        $ohne = array_map('json_decode', array_filter(explode("\n", $this->get(route('arbeitsblaetter.einstellungen.gutachten-export', ['ohne_struktur' => 1]))->streamedContent())));
+        $this->assertObjectNotHasProperty('struktur_vorher', $ohne[0]);
+        $this->assertSame('fehlt', $ohne[0]->befunde[0]->kategorie);
+        $this->actingAs($this->lehrkraft());
+        $this->get(route('arbeitsblaetter.einstellungen.gutachten-export'))->assertForbidden();
+
         AbGutachtenLog::query()->update(['created_at' => now()->subDays(400)]);
         $this->assertSame(2, AbGutachtenLog::bereinigen());
     }

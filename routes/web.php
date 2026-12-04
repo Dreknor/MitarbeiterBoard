@@ -1198,6 +1198,7 @@ Route::group([
                         Route::post('einstellungen/vorschau', [$e, 'vorschau'])->name('einstellungen.vorschau');
                         Route::post('einstellungen/pruefen', [$e, 'pruefen'])->name('einstellungen.pruefen');
                         Route::post('einstellungen/schriften', [$e, 'schriften'])->name('einstellungen.schriften');
+                        Route::get('einstellungen/gutachten-export', [$e, 'gutachtenExport'])->name('einstellungen.gutachten-export');
 
                         Route::prefix('{blatt}')->whereNumber('blatt')->group(function () use ($b, $a) {
                             Route::get('/', [$b, 'edit'])->name('edit');

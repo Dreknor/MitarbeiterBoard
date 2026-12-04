@@ -170,7 +170,19 @@
                     @else
                         <p class="text-slate-500">Noch keine Begutachtungen.</p>
                     @endif
-                    <p class="ab-hint mt-2">Auswertung und Export für die Weiterentwicklung auf dem Server: <code>php artisan arbeitsblaetter:gutachten-auswerten --tage=90 --export=gutachten.jsonl</code></p>
+                    <form method="GET" action="{{ route('arbeitsblaetter.einstellungen.gutachten-export') }}" class="mt-3 grid gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label for="ab-gutachten-tage" class="text-sm">Zeitraum</label>
+                            <select id="ab-gutachten-tage" name="tage" class="ab-select ab-input-sm w-auto">
+                                <option value="30">30 Tage</option>
+                                <option value="90">90 Tage</option>
+                                <option value="365">1 Jahr</option>
+                            </select>
+                            <button type="submit" class="ab-btn ab-btn-secondary ab-btn-sm"><i class="fas fa-download"></i> Export (JSONL)</button>
+                        </div>
+                        <label class="ab-check"><input type="checkbox" name="ohne_struktur" value="1"> <span>ohne Bausteine vorher/nachher (kleinere Datei)</span></label>
+                    </form>
+                    <p class="ab-hint mt-2">Eine Begutachtung je Zeile: Befunde mit Kategorie, Modelle, Prompt-Versionen und die Bausteine vor und nach der Korrektur – für die Weiterentwicklung der Erkennung. Keine Personendaten. Auf dem Server zusätzlich mit Übersicht: <code>php artisan arbeitsblaetter:gutachten-auswerten</code></p>
                 </div>
             </div>
             <div class="ab-card">

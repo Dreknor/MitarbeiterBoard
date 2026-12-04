@@ -24,9 +24,7 @@ class GutachtenAuswerten extends Command
     public function handle(): int
     {
         $tage = max(1, (int) $this->option('tage'));
-        $abfrage = AbGutachtenLog::query()->where('created_at', '>=', now()->subDays($tage))
-            ->when($this->option('prompt'), fn ($q, $p) => $q->where('erkennung_prompt', $p));
-        $eintraege = $abfrage->orderBy('id')->get();
+        $eintraege = AbGutachtenLog::zeitraum($tage, $this->option('prompt') ?: null)->get();
 
         $this->info('Gutachter-Log der letzten '.$tage.' Tage: '.$eintraege->count().' Begutachtungen');
         if ($eintraege->isEmpty()) {
@@ -75,13 +73,7 @@ class GutachtenAuswerten extends Command
                 return self::FAILURE;
             }
             foreach ($eintraege as $e) {
-                $zeile = $e->only(['id', 'blatt_id', 'created_at', 'anbieter', 'erkennung_modell', 'gutachter_modell', 'erkennung_prompt', 'gutachter_prompt',
-                    'seiten', 'ergebnis', 'befunde', 'bausteine_vorher', 'bausteine_nachher', 'kosten_cent', 'dauer_ms', 'fehler']);
-                if (! $this->option('ohne-struktur')) {
-                    $zeile['struktur_vorher'] = $e->struktur_vorher;
-                    $zeile['struktur_nachher'] = $e->struktur_nachher;
-                }
-                fwrite($datei, json_encode($zeile, JSON_UNESCAPED_UNICODE)."\n");
+                fwrite($datei, $e->exportZeile(! $this->option('ohne-struktur')));
             }
             fclose($datei);
             $this->newLine();
