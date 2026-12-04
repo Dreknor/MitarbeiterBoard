@@ -38,6 +38,15 @@
 .theme-archive-wrapper button { border-width: 0; background: none; cursor: pointer; }
 .theme-archive-wrapper svg { display: inline-block; vertical-align: middle; }
 
+/* Aktionsknöpfe (Ansehen / Wieder öffnen): ungelayert, weil die Resets oben
+   (a { color: inherit }, button { background: none }) und Bootstrap-Linkfarben
+   die gelayerten Farb-Utilities (bg-…, text-white) sonst überschreiben (weiße Schrift auf weiß). */
+.theme-archive-wrapper .ta-aktion { color: #fff !important; white-space: nowrap; border: 0; cursor: pointer; text-decoration: none !important; }
+.theme-archive-wrapper .ta-aktion-blau { background-color: #3b82f6 !important; }
+.theme-archive-wrapper .ta-aktion-blau:hover { background-color: #2563eb !important; }
+.theme-archive-wrapper .ta-aktion-gruen { background-color: #16a34a !important; }
+.theme-archive-wrapper .ta-aktion-gruen:hover { background-color: #15803d !important; }
+
 /* Tabellen im Archiv nicht durch Bootstrap/own.css beeinflussen */
 .theme-archive-wrapper table { border-collapse: collapse; width: 100%; }
 .theme-archive-wrapper th,
