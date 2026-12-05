@@ -5,7 +5,7 @@
 @endpush
 
 @section('content')
-<div class="personal-wrapper" x-data="personalTabs('{{ session('apiTokenPlain') || $errors->getBag('apiToken')->any() ? 'app' : 'uebersicht' }}')" x-init="init()" x-cloak>
+<div class="personal-wrapper" x-data="personalTabs('{{ session('mcpTokenPlain') || $errors->getBag('mcpToken')->any() ? 'mcp' : (session('apiTokenPlain') || $errors->getBag('apiToken')->any() ? 'app' : 'uebersicht') }}')" x-init="init()" x-cloak>
 
     {{-- Seitenkopf --}}
     <div class="flex items-center gap-4 mb-6">
@@ -35,6 +35,7 @@
             ['key' => 'urlaub',          'label' => 'Urlaub & Abwesenheiten'],
             ['key' => 'einwilligungen',  'label' => 'Einwilligungen'],
             auth()->user()->canAny(['view paed diary', 'create api tokens']) ? ['key' => 'app', 'label' => auth()->user()->can('view paed diary') ? 'Pädagogen-App & API' : 'API'] : null,
+            auth()->user()->can('use mcp') ? ['key' => 'mcp', 'label' => 'KI-Assistent (MCP)'] : null,
         ]) as $tab)
         <button type="button" data-tab="{{ $tab['key'] }}" @click="setTab('{{ $tab['key'] }}')"
                 :class="isActive('{{ $tab['key'] }}') ? 'personal-tab personal-tab-active' : 'personal-tab personal-tab-inactive'">
@@ -71,6 +72,13 @@
         @include('personal.self-service._tab_app')
     </div>
     @endcanany
+
+    {{-- Tab: KI-Assistent (MCP) – read-only Tokens und eigenes Zugriffsprotokoll --}}
+    @can('use mcp')
+    <div x-show="isActive('mcp')">
+        @include('personal.self-service._tab_mcp')
+    </div>
+    @endcan
 
 </div>
 

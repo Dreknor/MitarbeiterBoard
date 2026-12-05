@@ -17,6 +17,8 @@
                     <div class="container-fluid">
                         @if($modul === 'Monitoring')
                             @include('monitoring.einstellungen')
+                        @elseif($modul === 'MCP')
+                            @include('mcp.einstellungen')
                         @elseif(!is_null($modul))
                             <form method="post" action="{{url('settings')}}" class="form-horizontal" enctype='multipart/form-data'>
                             @csrf

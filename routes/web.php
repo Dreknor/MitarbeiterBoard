@@ -1087,6 +1087,9 @@ Route::group([
 
                     Route::resource('settings', SettingController::class)->only(['index', 'store']);
 
+                    // MCP-Server (read-only) – Oberfläche im Reiter settings/MCP
+                    Route::post('mcp/einstellungen', [\App\Http\Controllers\McpEinstellungenController::class, 'update'])->name('mcp.einstellungen.update');
+
                     // Monitoring (Systemstatus) – Oberfläche im Reiter settings/Monitoring
                     Route::prefix('monitoring')->name('monitoring.')->group(function () {
                         Route::post('einstellungen', [\App\Http\Controllers\MonitoringController::class, 'update'])->name('einstellungen.update');
@@ -1096,6 +1099,10 @@ Route::group([
                         Route::delete('dienste/{dienst}', [\App\Http\Controllers\MonitoringController::class, 'dienstLoeschen'])->name('dienste.loeschen');
                     });
                 });
+
+                // MCP-Server: Zugriffsprotokoll aller Personen
+                Route::get('mcp/protokoll', [\App\Http\Controllers\McpEinstellungenController::class, 'protokoll'])
+                    ->middleware('permission:view mcp log')->name('mcp.protokoll');
 
                 // Monitoring: Statusleiste neu laden (Sichtbarkeit nach Rollen prüft der Controller)
                 Route::get('monitoring/statusleiste', [\App\Http\Controllers\MonitoringController::class, 'statusleiste'])->name('monitoring.statusleiste');
@@ -1607,6 +1614,13 @@ Route::middleware(['auth', 'throttle:30,1', 'personal.audit'])
         // Anwendungstokens (API) erstellen – widerrufen über app-devices.destroy
         Route::post('/api-tokens', [App\Http\Controllers\ApiTokenController::class, 'store'])
             ->middleware('permission:create api tokens')->name('api-tokens.store');
+
+        // KI-Assistent (MCP): read-only MCP-Tokens erstellen/widerrufen
+        Route::middleware('permission:use mcp')->group(function () {
+            Route::post('/mcp-tokens', [App\Http\Controllers\McpTokenController::class, 'store'])->name('mcp-tokens.store');
+            Route::delete('/mcp-tokens/{token}', [App\Http\Controllers\McpTokenController::class, 'destroy'])
+                ->whereNumber('token')->name('mcp-tokens.destroy');
+        });
 
         // Stundenzettel: Passwort-Bestätigung erforderlich
         Route::middleware('password.confirm')->group(function () {

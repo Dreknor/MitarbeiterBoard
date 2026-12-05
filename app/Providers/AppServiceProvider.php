@@ -59,6 +59,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(\App\Services\Personal\Zeit\ArbeitszeitService::class);
         $this->app->scoped(\App\Services\Personal\Zeit\UrlaubskontoService::class);
         $this->app->scoped(\App\Services\Personal\Zeit\ZeitZugriff::class);
+        // MCP-Server: Einstellungen und Protokoll-Puffer gelten je Anfrage
+        $this->app->scoped(\App\Services\Mcp\McpEinstellungen::class);
+        $this->app->scoped(\App\Services\Mcp\McpProtokollService::class);
     }
 
     /**

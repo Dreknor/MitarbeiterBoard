@@ -53,6 +53,11 @@ class Kernel extends ConsoleKernel
 
         // Wiki: entfernte/nie verwendete Anhänge nach 90 Tagen löschen, wenn keine Fassung sie mehr verlinkt
         $schedule->call(fn () => app(\App\Services\Wiki\WikiAnhangService::class)->bereinigen())->dailyAt('03:35')->name('wiki-anhaenge-bereinigen');
+        // MCP-Server: Zugriffsprotokoll nach 90 Tagen löschen, abgelaufene MCP-Tokens entfernen
+        $schedule->call(function () {
+            app(\App\Services\Mcp\McpProtokollService::class)->bereinigen();
+            app(\App\Services\Mcp\McpTokenService::class)->bereinigen();
+        })->dailyAt('03:37')->name('mcp-bereinigen');
         $schedule->call('App\Http\Controllers\Personal\TimesheetController@timesheet_mail')->monthlyOn(1, '8:00');
         // Monitoring: Heartbeat-Zeitlimit und Webserver prüfen, Störungen melden
         $schedule->call(fn () => app(\App\Services\Monitoring\MonitoringService::class)->pruefen())->everyFiveMinutes()->name('monitoring-pruefen')->withoutOverlapping(10);
