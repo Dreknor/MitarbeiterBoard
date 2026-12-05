@@ -7,6 +7,10 @@ use App\Mcp\Support\McpNichtGefunden;
 use App\Models\User;
 use App\Services\Mcp\McpEinstellungen;
 use App\Services\Mcp\McpProtokollService;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -64,6 +68,41 @@ abstract class McpTool extends Tool
     protected function darfNutzen(User $user): bool
     {
         return true;
+    }
+
+    /** Parameter für seitenweise Listen (höchstens mcp_server.liste_max je Seite). */
+    protected function seitenRegeln(): array
+    {
+        return [
+            'seite' => ['sometimes', 'integer:strict', 'min:1', 'max:1000'],
+            'anzahl' => ['sometimes', 'integer:strict', 'min:1', 'max:'.(int) config('mcp_server.liste_max', 50)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    protected function seitenSchema(JsonSchema $schema): array
+    {
+        return [
+            'seite' => $schema->integer()->min(1)->description('Seite der Liste (Standard 1); die Antwort nennt naechste_seite, wenn es weitere gibt.'),
+            'anzahl' => $schema->integer()->min(1)->max((int) config('mcp_server.liste_max', 50))->description('Einträge je Seite (Standard 20).'),
+        ];
+    }
+
+    /**
+     * Eine Seite einer Abfrage oder Collection.
+     *
+     * @return array{0: Collection, 1: ?int}  Einträge und Nummer der nächsten Seite (null = keine weitere)
+     */
+    protected function seitenweise(Builder|Relation|Collection $quelle, array $daten): array
+    {
+        $proSeite = min((int) ($daten['anzahl'] ?? 20), (int) config('mcp_server.liste_max', 50));
+        $seite = (int) ($daten['seite'] ?? 1);
+
+        $eintraege = $quelle instanceof Collection
+            ? $quelle->slice(($seite - 1) * $proSeite, $proSeite + 1)->values()
+            : $quelle->skip(($seite - 1) * $proSeite)->take($proSeite + 1)->get();
+
+        return [$eintraege->take($proSeite)->values(), $eintraege->count() > $proSeite ? $seite + 1 : null];
     }
 
     public function shouldRegister(): bool

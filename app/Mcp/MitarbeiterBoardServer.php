@@ -54,6 +54,24 @@ class MitarbeiterBoardServer extends Server
     /** Alle Tools; sichtbar sind je Person nur die, deren McpTool::shouldRegister() zutrifft. */
     public const TOOLS = [
         Tools\WerBinIch::class,
+        Tools\Suche::class,
+        Tools\WikiSuchen::class,
+        Tools\WikiSeiteLesen::class,
+        Tools\NachrichtenListe::class,
+        Tools\NachrichtLesen::class,
+        Tools\MeetingsListe::class,
+        Tools\MeetingLesen::class,
+        Tools\ThemenListe::class,
+        Tools\ThemaLesen::class,
+        Tools\ThemaDateien::class,
+        Tools\DateiLesen::class,
+        Tools\MeineAufgaben::class,
+        Tools\Termine::class,
+        Tools\FreieRaeume::class,
+        Tools\BoardsListe::class,
+        Tools\BoardLesen::class,
+        Tools\MeinUrlaub::class,
+        Tools\MeineAbwesenheiten::class,
     ];
 
     protected array $tools = self::TOOLS;
