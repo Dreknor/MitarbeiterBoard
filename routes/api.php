@@ -17,6 +17,7 @@ use App\Http\Controllers\API\v1\PaedDiaryPlanningApiController;
 use App\Http\Controllers\API\v1\PaedDiaryWeekApiController;
 use App\Http\Controllers\API\v1\RosterApiController;
 use App\Http\Controllers\API\v1\SsoApiController;
+use App\Http\Controllers\API\v1\ThemeApiController;
 use App\Http\Controllers\API\v1\StudentGradingApiController;
 use App\Http\Controllers\API\v1\StudentViewApiController;
 use App\Http\Controllers\API\v1\TimesheetApiController;
@@ -309,6 +310,13 @@ Route::prefix('v1')->name('api.v1.')->middleware('json')->group(function () {
             Route::post('{post}/confirm', [PostApiController::class, 'confirm'])->whereNumber('post')->name('confirm');
             Route::get('{post}/attachments/{media}', [PostApiController::class, 'attachment'])
                 ->whereNumber('post')->whereNumber('media')->name('attachments');
+        });
+
+    // Themen und Protokolle (nur lesend) – Zugriff nur auf Gruppen, in denen die Person Mitglied ist.
+    Route::middleware(['auth:sanctum', 'api.staff'])
+        ->prefix('themes')->name('themes.')->group(function () {
+            Route::get('/', [ThemeApiController::class, 'index'])->name('index');
+            Route::get('{theme}', [ThemeApiController::class, 'show'])->whereNumber('theme')->name('show');
         });
 
     // Abwesenheiten (wie die Abwesenheiten-Karte im Web): "view absences", für andere "create absences".
