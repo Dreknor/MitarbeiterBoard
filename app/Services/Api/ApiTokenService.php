@@ -22,6 +22,15 @@ class ApiTokenService
     public const ABILITY = 'paed-app';
     public const API_TOKEN_ABILITY = 'api-token';
 
+    /** Read-only-Tokens des MCP-Servers (nur /mcp, nie die REST-API) */
+    public const MCP_ABILITY = 'mcp';
+
+    /**
+     * Abilities, mit denen ein Token die REST-API (api.staff) nutzen darf. MCP-Tokens („mcp“)
+     * und alle unbekannten Abilities sind dort ausgeschlossen; „*“ nur für ältere Tokens.
+     */
+    public const REST_ABILITIES = [self::ABILITY, self::API_TOKEN_ABILITY, '*'];
+
     /** Wählbare Laufzeiten für Anwendungstokens (Tage => Bezeichnung) */
     public const API_TOKEN_LAUFZEITEN = [
         30 => '30 Tage',
@@ -120,6 +129,24 @@ class ApiTokenService
     }
 
     /**
+     * Darf das Token die REST-API nutzen? Exakter Vergleich der gespeicherten Abilities
+     * (nicht $token->can(), das bei „*“ alles erlaubt). MCP-Tokens nie.
+     */
+    public function istRestToken(PersonalAccessToken $token): bool
+    {
+        // Nicht gespeicherte Tokens gibt es nur in Tests (Sanctum::actingAs() mit Mock) –
+        // echte Anfragen tragen immer ein aus der Datenbank geladenes Token.
+        if (! $token->exists) {
+            return $token->can(self::ABILITY) || $token->can(self::API_TOKEN_ABILITY);
+        }
+
+        $abilities = (array) $token->abilities;
+
+        return ! in_array(self::MCP_ABILITY, $abilities, true)
+            && array_intersect($abilities, self::REST_ABILITIES) !== [];
+    }
+
+    /**
      * Tokens eines Benutzers getrennt nach App-Geräten und Anwendungstokens.
      *
      * @return array{0: \Illuminate\Support\Collection, 1: \Illuminate\Support\Collection} [Geräte, Anwendungstokens]
@@ -130,6 +157,8 @@ class ApiTokenService
             ->orderByDesc('last_used_at')
             ->orderByDesc('id')
             ->get()
+            // MCP-Tokens werden im Profil-Abschnitt „KI-Assistent (MCP)“ verwaltet
+            ->filter(fn (PersonalAccessToken $token) => $this->istRestToken($token))
             ->partition(fn (PersonalAccessToken $token) => $this->isApiToken($token));
 
         return [$devices->values(), $apiTokens->values()];

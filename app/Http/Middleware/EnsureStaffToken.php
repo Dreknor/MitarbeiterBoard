@@ -11,7 +11,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * API v1: Lehrkraft-Routen sind nur mit einem Benutzer-Token erreichbar.
- * Schüler-Tokens (GradingStudentDevice) werden mit 403 abgewiesen.
+ * Schüler-Tokens (GradingStudentDevice) und MCP-Tokens werden mit 403 abgewiesen.
  *
  * Zusätzlich wird die Laufzeit von App-Tokens gleitend verlängert (max. ein DB-Schreibzugriff pro Tag).
  */
@@ -31,6 +31,11 @@ class EnsureStaffToken
 
         $token = $user->currentAccessToken();
         if ($token instanceof PersonalAccessToken) {
+            // Nur App- und Anwendungstokens – MCP-Tokens (read-only) und unbekannte Abilities nie
+            if (! $this->tokens->istRestToken($token)) {
+                return response()->json(['message' => 'Dieses Token ist für diesen Endpunkt nicht zugelassen.'], 403);
+            }
+
             $this->tokens->extend($token);
         }
 
