@@ -19,6 +19,7 @@ class AuthServiceProvider extends ServiceProvider
         \App\Models\DiagnosticArea::class => \App\Policies\DiagnosticAreaPolicy::class,
         \App\Models\GradingDocumentationSession::class => \App\Policies\GradingDocumentationSessionPolicy::class,
         \App\Models\Meeting::class => \App\Policies\MeetingPolicy::class,
+        \App\Models\Theme::class => \App\Policies\ThemePolicy::class,
         \App\Models\RoomBooking::class => \App\Policies\RoomBookingPolicy::class,
         \App\Models\Ticket::class => \App\Policies\TicketPolicy::class,
         \App\Models\Post::class => \App\Policies\PostPolicy::class,

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Notifications\ThemaErstellt;
 use App\Support\HtmlSanitizer;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -120,6 +121,21 @@ class Theme extends Model implements HasMedia
         $meeting = $this->meetings()->orderByDesc('date')->first();
 
         return $meeting ? route('meetings.themes.show', [$meeting, $this]) : null;
+    }
+
+    /**
+     * Themen, die eine Person sehen darf: Themen ihrer Gruppen (User::groups()) und
+     * Themen auf der Tagesordnung von Meetings, an denen sie teilnimmt (Meeting::scopeVisibleTo()).
+     * Grundlage der ThemePolicy und des MCP-Servers.
+     */
+    public function scopeSichtbarFuer(Builder $query, User $user): Builder
+    {
+        $gruppenIds = $user->groups()->pluck('id')->filter()->map(fn ($id) => (int) $id)->values()->all();
+
+        return $query->where(function (Builder $q) use ($user, $gruppenIds) {
+            $q->when($gruppenIds !== [], fn (Builder $q) => $q->whereIn('group_id', $gruppenIds))
+                ->orWhereHas('meetings', fn (Builder $m) => $m->visibleTo($user));
+        });
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 
 use App\Models\Post;
+use App\Models\Protocol;
 use App\Models\Theme;
 use App\Models\Ticket;
 use App\Models\TicketComment;
@@ -51,6 +52,14 @@ class ImageController extends Controller
             abort_unless(auth()->check() && auth()->user()->can('view wiki'), 404);
         }
 
+        // Themen- und Protokolldateien nur mit Lesezugriff auf das Thema (ThemePolicy),
+        // archivierte Dateien zusätzlich mit „unarchive theme“, Themendateien auch über eine aktive Freigabe.
+        if (in_array($media_id->model_type, [Theme::class, Protocol::class], true)) {
+            abort_unless($this->themenDateiErlaubt($media_id), 404);
+
+            return $this->dateiAusliefern($media_id);
+        }
+
         // Eingeloggte Nutzer dürfen immer; sonst nur wenn öffentlich geteilt.
         // optional() verhindert Fatal Error wenn model null ist.
         if (auth()->check() || optional($media_id->model)->share !== null) {
@@ -68,6 +77,46 @@ class ImageController extends Controller
         }
 
         abort(404);
+    }
+
+    private function themenDateiErlaubt(Media $media): bool
+    {
+        $model = $media->model_type === Protocol::class
+            ? Protocol::withTrashed()->find($media->model_id)
+            : $media->model;
+        $theme = $model instanceof Protocol ? $model->theme : $model;
+
+        if (! $theme instanceof Theme) {
+            return false;
+        }
+
+        $user = auth()->user();
+
+        if ($user && $user->can('view', $theme)) {
+            return true;
+        }
+
+        if ($user && $media->getCustomProperty('archiviert') && $user->can('unarchive theme')) {
+            return true;
+        }
+
+        // Öffentliche Freigabe (ShareController) gilt nur für Dateien des Themas selbst
+        $share = $model instanceof Theme ? $theme->share : null;
+
+        return $share !== null
+            && ($share->activ_until === null || ! $share->activ_until->lessThan(now()));
+    }
+
+    private function dateiAusliefern(Media $media): BinaryFileResponse
+    {
+        $path = $media->getPath();
+
+        abort_unless(file_exists($path), 404, 'Datei nicht gefunden');
+
+        $response = new BinaryFileResponse($path);
+        $response->headers->set('Content-Disposition', 'inline; filename="'.$media->file_name.'"');
+
+        return $response;
     }
 
     public function removeImageFromPost(Request $request, Media $media)
