@@ -89,6 +89,15 @@ return [
             'visibility' => 'private',
         ],
 
+        // Hochgeladene Dateien der Media Library (Themen, Protokolle, Profilbilder, Verträge, Inventar …).
+        // Privat: Auslieferung nur über Routen mit Rechteprüfung (/image/{id}, posts.files …), nie über /storage.
+        // Altbestand von „public“ verschiebt `php artisan medien:privat-umziehen` (läuft im Online-Updater).
+        'medien' => [
+            'driver' => 'local',
+            'root' => storage_path('app/medien'),
+            'visibility' => 'private',
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

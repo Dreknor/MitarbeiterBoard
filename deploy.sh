@@ -18,6 +18,9 @@ php artisan config:clear
 php artisan route:clear
 php artisan view:clear
 
+# Hochgeladene Dateien von storage/app/public auf die private Disk „medien“ verschieben (nur Altbestand)
+php artisan medien:privat-umziehen --automatisch
+
 # Queue-Worker neustarten (lädt neuen Code, erneuert SMTP-Verbindung)
 php artisan queue:restart
 

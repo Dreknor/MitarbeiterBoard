@@ -45,6 +45,9 @@ return [
         ['config:clear'],
         ['route:clear'],
         ['view:clear'],
+        // Hochgeladene Dateien von der öffentlichen Disk auf die private Disk „medien“ verschieben
+        // (nur Altbestand, sonst sofort fertig; scheitert nie – Probleme stehen im Update-Log)
+        ['medien:privat-umziehen', '--automatisch'],
         // Angepasste Arbeitsblätter: Arial/Verdana bereitstellen (lädt nur mit Freigabe in den
         // Einstellungen, scheitert nie – siehe arbeitsblaetter:schriften --automatisch)
         ['arbeitsblaetter:schriften', '--automatisch'],

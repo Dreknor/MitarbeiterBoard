@@ -25,6 +25,9 @@ abstract class TestCase extends BaseTestCase
         // Tests die HTTP benötigen, müssen Http::fake() explizit aufrufen.
         Http::preventStrayRequests();
 
+        // Hochgeladene Dateien (Media Library, private Disk „medien“) nie ins echte storage/ schreiben
+        \Illuminate\Support\Facades\Storage::fake('medien');
+
         \App\Services\Wiki\WikiZugriff::zuruecksetzen();
         \App\Models\Room::wochenTypenVergessen();
     }
