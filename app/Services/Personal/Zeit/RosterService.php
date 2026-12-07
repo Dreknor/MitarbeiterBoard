@@ -3,6 +3,7 @@
 namespace App\Services\Personal\Zeit;
 
 use App\Models\Absence;
+use App\Jobs\Personal\DienstplanKalenderAbgleichen;
 use App\Models\Group;
 use App\Models\OxCalendar;
 use App\Models\OxTermin;
@@ -20,9 +21,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Spatie\GoogleCalendar\Event;
 
 /**
  * Dienstplanung: Anlegen/Kopieren, Abwesenheits-Markierungen, Konflikte,
@@ -30,8 +29,10 @@ use Spatie\GoogleCalendar\Event;
  */
 class RosterService
 {
-    public function __construct(private readonly ArbeitszeitService $arbeitszeit)
-    {
+    public function __construct(
+        private readonly ArbeitszeitService $arbeitszeit,
+        private readonly DienstKalenderService $dienstKalender,
+    ) {
     }
 
     // =========================================================================
@@ -61,6 +62,8 @@ class RosterService
             if ($roster->type !== 'template') {
                 $this->abwesendeAusplanen($roster, $mitarbeitende);
                 $this->abwesenheitenFuerRoster($roster);
+                // kopierte Dienste in die Google-Kalender eintragen (nach dem Commit)
+                DienstplanKalenderAbgleichen::dispatch($roster->id);
             }
 
             return $roster;
@@ -331,7 +334,7 @@ class RosterService
             'function' => $funktion,
         ])->save();
 
-        return [$workingTime, $this->kalenderSync($workingTime, $roster)];
+        return [$workingTime, $this->dienstKalender->abgleichen($workingTime, $roster)];
     }
 
     /**
@@ -520,43 +523,6 @@ class RosterService
         $zeit = fn (?string $z) => $z !== null && preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $z) ? substr($z.':00', 0, 8) : null;
 
         return [$terminId, $teile[1], $zeit($teile[2] ?? null), $zeit($teile[3] ?? null)];
-    }
-
-    /**
-     * Optionaler Abgleich mit einem hinterlegten Google-Kalender. Fehler werden protokolliert
-     * und als Hinweis gemeldet statt verschluckt.
-     */
-    private function kalenderSync(WorkingTime $workingTime, Roster $roster): ?string
-    {
-        $kalender = $workingTime->employe?->employe_data?->google_calendar_link;
-        if ($kalender === null || $roster->type === 'template') {
-            return null;
-        }
-
-        try {
-            $hatZeit = $workingTime->start !== null && $workingTime->end !== null;
-
-            if ($workingTime->googleCalendarId !== null) {
-                $event = Event::find($workingTime->googleCalendarId, $kalender);
-                if ($hatZeit) {
-                    $event->startDateTime = $workingTime->start;
-                    $event->endDateTime = $workingTime->end;
-                    $event->save();
-                } else {
-                    $event->delete();
-                    $workingTime->update(['googleCalendarId' => null]);
-                }
-            } elseif ($hatZeit) {
-                $event = Event::create(['name' => 'Dienst', 'startDateTime' => $workingTime->start, 'endDateTime' => $workingTime->end], $kalender);
-                $workingTime->update(['googleCalendarId' => $event->id]);
-            }
-        } catch (\Throwable $e) {
-            Log::error('Arbeitszeit: Kalendereintrag fehlgeschlagen', ['working_time' => $workingTime->id, 'message' => $e->getMessage()]);
-
-            return 'Arbeitszeit gespeichert, aber der Kalendereintrag ist fehlgeschlagen.';
-        }
-
-        return null;
     }
 
     // =========================================================================
@@ -865,6 +831,9 @@ class RosterService
             }
 
             $roster->aenderungen()->whereNull('notified_at')->delete();
+
+            // gelöschte Dienste entfernt der Observer, die wiederhergestellten werden neu eingetragen
+            DienstplanKalenderAbgleichen::dispatch($roster->id);
         });
     }
 
