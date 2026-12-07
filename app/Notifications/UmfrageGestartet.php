@@ -3,12 +3,15 @@
 namespace App\Notifications;
 
 use App\Models\Umfragen\Umfrage;
+use App\Notifications\Concerns\NurOhneUmfrageTeilnahme;
 
 /**
  * Eine Umfrage an einem Thema hat begonnen (an alle Teilnahmeberechtigten außer der erstellenden Person).
  */
 class UmfrageGestartet extends Benachrichtigung
 {
+    use NurOhneUmfrageTeilnahme;
+
     public function __construct(public Umfrage $umfrage)
     {
     }

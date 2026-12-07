@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Umfragen\Umfrage;
+use App\Notifications\Concerns\NurOhneUmfrageTeilnahme;
 
 /**
  * Erinnerung an eine laufende Umfrage – nur an Personen, die noch nicht teilgenommen haben
@@ -10,6 +11,8 @@ use App\Models\Umfragen\Umfrage;
  */
 class UmfrageErinnerung extends Benachrichtigung
 {
+    use NurOhneUmfrageTeilnahme;
+
     protected bool $keineMailBeiAbwesenheit = true;
 
     public function __construct(public Umfrage $umfrage, public bool $automatisch = false)

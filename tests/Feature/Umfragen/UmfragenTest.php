@@ -450,6 +450,71 @@ class UmfragenTest extends TestCase
     }
 
     /** @test */
+    public function verzoegert_zugestellte_erinnerung_entfaellt_nach_der_antwort(): void
+    {
+        foreach ([false, true] as $anonym) {
+            $u = $this->anlegen(['anonym' => $anonym]);
+            // Erinnerung ausgelöst, aber (Queue) noch nicht zugestellt …
+            $erinnerung = new UmfrageErinnerung($u);
+            $start = new UmfrageGestartet($u);
+            $this->assertTrue($erinnerung->shouldSend($this->anna, 'mail'));
+
+            // … inzwischen antwortet Anna
+            $this->teilnehmen($u, $this->anna, $this->antwort($u))->assertSessionHas('type', 'success');
+
+            $this->assertFalse($erinnerung->shouldSend($this->anna, 'mail'));
+            $this->assertFalse($erinnerung->shouldSend($this->anna, 'database'));
+            $this->assertFalse($start->shouldSend($this->anna, 'mail'));
+            $this->assertTrue($erinnerung->shouldSend($this->ben, 'mail'));
+
+            // Beendete Umfragen erinnern niemanden mehr
+            app(UmfrageService::class)->beenden($u, $this->ich);
+            $this->assertFalse($erinnerung->shouldSend($this->ben, 'mail'));
+        }
+    }
+
+    /** @test */
+    public function nach_der_antwort_kommt_die_erinnerung_nicht_mehr_mit_der_zusammenfassung(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        foreach ([$this->anna, $this->ben] as $person) {
+            app(\App\Services\Benachrichtigungen\BenachrichtigungsService::class)
+                ->speichern($person, ['umfragen' => ['push' => false, 'mail' => 'zusammenfassung']]);
+        }
+
+        foreach ([false, true] as $anonym) {
+            $u = $this->anlegen(['anonym' => $anonym]);
+            $vorher = now()->subHours(3)->startOfSecond();
+            foreach ([$this->anna, $this->ben] as $person) {
+                DB::table('notifications')->insert([
+                    'id' => (string) \Illuminate\Support\Str::uuid(),
+                    'type' => UmfrageErinnerung::class,
+                    'notifiable_type' => $person->getMorphClass(),
+                    'notifiable_id' => $person->id,
+                    'kategorie' => 'umfragen',
+                    'data' => json_encode(['umfrage_id' => $u->id, 'subject' => 'Erinnerung', 'message' => 'Sie haben noch nicht teilgenommen.']),
+                    'created_at' => $vorher,
+                    'updated_at' => $vorher,
+                ]);
+            }
+
+            $this->teilnehmen($u, $this->anna, $this->antwort($u))->assertSessionHas('type', 'success');
+
+            $anna = DB::table('notifications')->where('notifiable_id', $this->anna->id)->where('data', 'like', '%"umfrage_id":'.$u->id.'%')->first();
+            $this->assertNotNull($anna->read_at);
+            if ($anonym) {
+                // keine Uhrzeit, die die anonyme Abgabe datiert
+                $this->assertSame($vorher->format('Y-m-d H:i:s'), \Carbon\Carbon::parse($anna->read_at)->format('Y-m-d H:i:s'));
+            }
+            $this->assertNull(DB::table('notifications')->where('notifiable_id', $this->ben->id)->where('data', 'like', '%"umfrage_id":'.$u->id.'%')->value('read_at'));
+        }
+
+        $this->artisan('benachrichtigungen:zusammenfassung')->assertSuccessful();
+        \Illuminate\Support\Facades\Mail::assertQueued(\App\Mail\BenachrichtigungsZusammenfassung::class, 1);
+        \Illuminate\Support\Facades\Mail::assertQueued(\App\Mail\BenachrichtigungsZusammenfassung::class, fn ($m) => $m->hasTo($this->ben->email));
+    }
+
+    /** @test */
     public function zeitsteuerung_meldet_geplante_starts_und_erinnert_vor_dem_ende(): void
     {
         $this->travelTo(now()->setTime(10, 0));
