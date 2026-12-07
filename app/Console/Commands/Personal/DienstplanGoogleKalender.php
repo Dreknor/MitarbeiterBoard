@@ -14,7 +14,8 @@ use Illuminate\Console\Command;
 class DienstplanGoogleKalender extends Command
 {
     protected $signature = 'dienstplan:google-kalender
-        {--ab= : Erste Woche (Datum, Standard: aktuelle Woche)}';
+        {--ab= : Erste Woche (Datum, Standard: aktuelle Woche)}
+        {--vorhandene : Auch bestehende Einträge aktualisieren (Titel mit Funktion, Zeiten)}';
 
     protected $description = 'Trägt fehlende Dienste aller Dienstpläne ab einer Woche in die hinterlegten Google-Kalender ein.';
 
@@ -27,12 +28,12 @@ class DienstplanGoogleKalender extends Command
             ->whereDate('start_date', '>=', $ab->toDateString())
             ->orderBy('start_date')
             ->each(function (Roster $roster) use ($kalender, &$summe) {
-                $ergebnis = $kalender->planAbgleichen($roster);
+                $ergebnis = $kalender->planAbgleichen($roster, (bool) $this->option('vorhandene'));
                 $summe['eingetragen'] += $ergebnis['eingetragen'];
                 $summe['fehler'] += $ergebnis['fehler'];
             });
 
-        $this->info("Eingetragen: {$summe['eingetragen']}, fehlgeschlagen: {$summe['fehler']} (ab {$ab->format('d.m.Y')}).");
+        $this->info("Eingetragen/aktualisiert: {$summe['eingetragen']}, fehlgeschlagen: {$summe['fehler']} (ab {$ab->format('d.m.Y')}).");
 
         return $summe['fehler'] > 0 ? self::FAILURE : self::SUCCESS;
     }

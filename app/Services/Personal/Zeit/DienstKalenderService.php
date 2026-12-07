@@ -20,6 +20,16 @@ class DienstKalenderService
 {
     public const TITEL = 'Dienst';
 
+    /**
+     * Titel des Kalendereintrags – wie im ICS-Feed „Dienst: Frühdienst“, ohne Funktion nur „Dienst“.
+     */
+    public function titel(WorkingTime $workingTime): string
+    {
+        $funktion = trim((string) $workingTime->function);
+
+        return $funktion !== '' ? self::TITEL.': '.$funktion : self::TITEL;
+    }
+
     public function kalender(WorkingTime $workingTime): ?string
     {
         $kalender = $workingTime->employe?->employe_data?->google_calendar_link;
@@ -45,13 +55,13 @@ class DienstKalenderService
 
             if ($workingTime->googleCalendarId !== null) {
                 if ($hatZeit) {
-                    $this->ereignisAktualisieren($kalender, $workingTime->googleCalendarId, $workingTime->start, $workingTime->end);
+                    $this->ereignisAktualisieren($kalender, $workingTime->googleCalendarId, $this->titel($workingTime), $workingTime->start, $workingTime->end);
                 } else {
                     $this->ereignisLoeschen($kalender, $workingTime->googleCalendarId);
                     $workingTime->forceFill(['googleCalendarId' => null])->saveQuietly();
                 }
             } elseif ($hatZeit) {
-                $id = $this->ereignisAnlegen($kalender, $workingTime->start, $workingTime->end);
+                $id = $this->ereignisAnlegen($kalender, $this->titel($workingTime), $workingTime->start, $workingTime->end);
                 $workingTime->forceFill(['googleCalendarId' => $id])->saveQuietly();
             }
         } catch (\Throwable $e) {
@@ -65,11 +75,12 @@ class DienstKalenderService
 
     /**
      * Alle Dienste eines Plans eintragen, die noch keinen Kalendereintrag haben
-     * (neu angelegte, kopierte oder zurückgesetzte Pläne).
+     * (neu angelegte, kopierte oder zurückgesetzte Pläne). Mit $vorhandene werden auch
+     * bestehende Einträge auf den aktuellen Stand (Titel, Zeiten) gebracht.
      *
      * @return array{eingetragen: int, fehler: int}
      */
-    public function planAbgleichen(Roster $roster): array
+    public function planAbgleichen(Roster $roster, bool $vorhandene = false): array
     {
         $ergebnis = ['eingetragen' => 0, 'fehler' => 0];
         if ($roster->type === 'template' || $roster->trashed()) {
@@ -77,7 +88,7 @@ class DienstKalenderService
         }
 
         $zeiten = $roster->working_times()
-            ->whereNull('googleCalendarId')
+            ->when(!$vorhandene, fn ($q) => $q->whereNull('googleCalendarId'))
             ->whereNotNull('start')
             ->whereNotNull('end')
             ->with('employe.employe_data')
@@ -118,14 +129,15 @@ class DienstKalenderService
     // Google-Aufrufe (in Tests überschrieben)
     // ---------------------------------------------------------------------
 
-    protected function ereignisAnlegen(string $kalender, CarbonInterface $start, CarbonInterface $ende): string
+    protected function ereignisAnlegen(string $kalender, string $titel, CarbonInterface $start, CarbonInterface $ende): string
     {
-        return Event::create(['name' => self::TITEL, 'startDateTime' => $start, 'endDateTime' => $ende], $kalender)->id;
+        return Event::create(['name' => $titel, 'startDateTime' => $start, 'endDateTime' => $ende], $kalender)->id;
     }
 
-    protected function ereignisAktualisieren(string $kalender, string $id, CarbonInterface $start, CarbonInterface $ende): void
+    protected function ereignisAktualisieren(string $kalender, string $id, string $titel, CarbonInterface $start, CarbonInterface $ende): void
     {
         $event = Event::find($id, $kalender);
+        $event->name = $titel;
         $event->startDateTime = $start;
         $event->endDateTime = $ende;
         $event->save();

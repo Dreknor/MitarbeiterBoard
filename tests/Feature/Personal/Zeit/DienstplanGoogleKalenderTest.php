@@ -136,6 +136,31 @@ class DienstplanGoogleKalenderTest extends TestCase
         $this->assertCount(1, $this->google->ereignisse);
     }
 
+    public function test_funktion_steht_im_titel_und_wird_mit_geaendert(): void
+    {
+        $vorlage = Roster::factory()->create(['department_id' => $this->abteilung->id, 'start_date' => '2026-09-21', 'type' => 'template']);
+        WorkingTime::create(['roster_id' => $vorlage->id, 'employe_id' => $this->ma->id, 'date' => '2026-09-22', 'start' => '08:00', 'end' => '14:00', 'function' => 'Frühdienst']);
+        WorkingTime::create(['roster_id' => $vorlage->id, 'employe_id' => $this->ma->id, 'date' => '2026-09-23', 'start' => '09:00', 'end' => '15:00']);
+
+        $roster = app(RosterService::class)->anlegen($this->abteilung, Carbon::parse('2026-09-28'), 'normal', null, $vorlage);
+
+        $titel = collect($this->google->ereignisse)->sortBy('start')->pluck('titel')->values()->all();
+        $this->assertSame(['Dienst: Frühdienst', 'Dienst'], $titel);
+
+        app(RosterService::class)->arbeitszeitSetzen($roster, $this->ma->id, '2026-09-30', '09:00', '15:00', 'Spätdienst');
+        $this->assertContains('Dienst: Spätdienst', collect($this->google->ereignisse)->pluck('titel')->all());
+        $this->assertCount(2, $this->google->ereignisse);
+
+        // Altbestand ohne Funktion im Titel: --vorhandene bringt bestehende Einträge auf Stand
+        $id = WorkingTime::whereDate('date', '2026-09-29')->value('googleCalendarId');
+        $this->google->ereignisse[$id]['titel'] = 'Dienst';
+        $this->artisan('dienstplan:google-kalender')->assertSuccessful();
+        $this->assertSame('Dienst', $this->google->ereignisse[$id]['titel']);
+        $this->artisan('dienstplan:google-kalender', ['--vorhandene' => true])->assertSuccessful();
+        $this->assertSame('Dienst: Frühdienst', $this->google->ereignisse[$id]['titel']);
+        $this->assertCount(2, $this->google->ereignisse);
+    }
+
     public function test_ohne_hinterlegten_kalender_kein_aufruf(): void
     {
         $ohne = $this->mitarbeiter(vertrag: ['department_id' => $this->abteilung->id]);
@@ -154,17 +179,17 @@ class GoogleKalenderFake extends DienstKalenderService
 
     private int $naechsteId = 1;
 
-    protected function ereignisAnlegen(string $kalender, CarbonInterface $start, CarbonInterface $ende): string
+    protected function ereignisAnlegen(string $kalender, string $titel, CarbonInterface $start, CarbonInterface $ende): string
     {
         $id = 'evt'.$this->naechsteId++;
-        $this->ereignisse[$id] = ['kalender' => $kalender, 'start' => $start->format('Y-m-d H:i'), 'ende' => $ende->format('Y-m-d H:i')];
+        $this->ereignisse[$id] = ['kalender' => $kalender, 'titel' => $titel, 'start' => $start->format('Y-m-d H:i'), 'ende' => $ende->format('Y-m-d H:i')];
 
         return $id;
     }
 
-    protected function ereignisAktualisieren(string $kalender, string $id, CarbonInterface $start, CarbonInterface $ende): void
+    protected function ereignisAktualisieren(string $kalender, string $id, string $titel, CarbonInterface $start, CarbonInterface $ende): void
     {
-        $this->ereignisse[$id] = ['kalender' => $kalender, 'start' => $start->format('Y-m-d H:i'), 'ende' => $ende->format('Y-m-d H:i')];
+        $this->ereignisse[$id] = ['kalender' => $kalender, 'titel' => $titel, 'start' => $start->format('Y-m-d H:i'), 'ende' => $ende->format('Y-m-d H:i')];
     }
 
     protected function ereignisLoeschen(string $kalender, string $id): void
