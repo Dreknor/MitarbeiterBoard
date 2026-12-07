@@ -429,6 +429,26 @@ class UmfrageService
                 ]));
             }
         });
+
+        $this->benachrichtigungenErledigt($umfrage, $user);
+    }
+
+    /**
+     * Nach der Antwort sind „Neue Umfrage“ und „Erinnerung“ erledigt: als gelesen markieren,
+     * damit sie nicht mehr in der Glocke als offen stehen und nicht nachträglich mit der
+     * Mail-Zusammenfassung („Sie haben noch nicht teilgenommen“) verschickt werden.
+     * Bei anonymen Umfragen wird als Lesezeit die Zeit der Benachrichtigung gesetzt – so
+     * entsteht kein Zeitstempel, der die Abgabe datiert. Bewusst ohne Eloquent (kein updated_at).
+     */
+    private function benachrichtigungenErledigt(Umfrage $umfrage, User $user): void
+    {
+        DB::table('notifications')
+            ->where('notifiable_type', $user->getMorphClass())
+            ->where('notifiable_id', $user->id)
+            ->whereIn('type', [UmfrageErinnerung::class, UmfrageGestartet::class])
+            ->whereNull('read_at')
+            ->where('data->umfrage_id', $umfrage->id)
+            ->update(['read_at' => $umfrage->anonym ? DB::raw('created_at') : now()]);
     }
 
     /**
