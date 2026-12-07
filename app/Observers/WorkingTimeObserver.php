@@ -3,12 +3,15 @@
 namespace App\Observers;
 
 use App\Models\personal\WorkingTime;
+use App\Services\Personal\Zeit\DienstKalenderService;
 use App\Services\Personal\Zeit\RosterService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 
 /**
  * Arbeitszeiten im Dienstplan: Tages-Cache leeren und Änderungen an
- * veröffentlichten Plänen protokollieren (Grundlage der Änderungsmitteilung).
+ * veröffentlichten Plänen protokollieren (Grundlage der Änderungsmitteilung);
+ * entfernte Dienste aus dem Google-Kalender löschen.
  */
 class WorkingTimeObserver
 {
@@ -31,6 +34,10 @@ class WorkingTimeObserver
     {
         $this->forget($workingTime);
         $this->log($workingTime, 'Dienst entfernt');
+
+        if ($workingTime->googleCalendarId !== null) {
+            DB::afterCommit(fn () => app(DienstKalenderService::class)->entfernen($workingTime));
+        }
     }
 
     public function restored(WorkingTime $workingTime)
